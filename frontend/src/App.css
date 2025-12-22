@@ -1,0 +1,373 @@
+/* App Layout */
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 0;
+  border-bottom: 1px solid #333;
+  margin-bottom: 2rem;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  background: linear-gradient(135deg, #ff6b6b, #feca57);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+main {
+  flex: 1;
+}
+
+footer {
+  text-align: center;
+  padding: 1rem 0;
+  border-top: 1px solid #333;
+  margin-top: 2rem;
+  color: #666;
+  font-size: 0.875rem;
+}
+
+footer .key-price {
+  color: #888;
+  margin-top: 0.25rem;
+}
+
+/* Loading/Error States */
+.loading,
+.not-configured,
+.error {
+  text-align: center;
+  padding: 3rem;
+}
+
+.error .error-message {
+  color: #ff6b6b;
+  font-family: monospace;
+  font-size: 0.875rem;
+}
+
+/* Game Container */
+.game-container {
+  background: #1a1a2e;
+  border-radius: 1rem;
+  padding: 2rem;
+  margin-bottom: 2rem;
+}
+
+/* Timer */
+.timer {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.timer-value {
+  font-size: 4rem;
+  font-weight: bold;
+  font-family: 'Courier New', monospace;
+  color: #fff;
+}
+
+.timer.warning .timer-value {
+  color: #feca57;
+  animation: pulse 0.5s ease-in-out infinite;
+}
+
+.timer.expired .timer-value {
+  color: #ff6b6b;
+}
+
+.timer-warning,
+.timer-expired {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.timer-warning {
+  color: #feca57;
+}
+
+.timer-expired {
+  color: #ff6b6b;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* Game Stats */
+.game-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.stat {
+  text-align: center;
+}
+
+.stat label {
+  display: block;
+  font-size: 0.75rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.25rem;
+}
+
+.stat-value {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.stat.pot .stat-value {
+  color: #4ade80;
+  font-size: 1.5rem;
+}
+
+.stat-value.address {
+  font-family: monospace;
+  font-size: 0.875rem;
+}
+
+/* Actions */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Buy Button */
+.buy-button-container {
+  text-align: center;
+}
+
+.time-warning {
+  color: #feca57;
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+  animation: pulse 0.5s ease-in-out infinite;
+}
+
+.buy-button {
+  width: 100%;
+  padding: 1rem 2rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+  color: white;
+}
+
+.buy-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
+}
+
+.buy-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.buy-button.switch-network {
+  background: linear-gradient(135deg, #feca57, #f39c12);
+}
+
+.buy-button.warning {
+  animation: pulse 0.5s ease-in-out infinite;
+}
+
+/* Finalize Button */
+.finalize-button {
+  width: 100%;
+  padding: 1rem 2rem;
+  font-size: 1rem;
+  font-weight: 600;
+  border: 2px solid #4ade80;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: transparent;
+  color: #4ade80;
+}
+
+.finalize-button:hover:not(:disabled) {
+  background: #4ade80;
+  color: #000;
+}
+
+.finalize-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Connect Button */
+.connect-button-container {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.connect-button,
+.disconnect-button {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  border: 1px solid #333;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  background: #1a1a2e;
+  color: #fff;
+  transition: all 0.2s;
+}
+
+.connect-button:hover,
+.disconnect-button:hover {
+  border-color: #666;
+  background: #2a2a4e;
+}
+
+.connected-address {
+  font-family: monospace;
+  font-size: 0.875rem;
+  color: #4ade80;
+}
+
+/* Recent Buys */
+.recent-buys {
+  background: #1a1a2e;
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.recent-buys h3 {
+  font-size: 0.875rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0 0 1rem 0;
+}
+
+.recent-buys .no-buys {
+  color: #666;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.recent-buys ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.buy-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #333;
+  font-size: 0.875rem;
+}
+
+.buy-item:last-child {
+  border-bottom: none;
+}
+
+.buy-item .buyer {
+  font-family: monospace;
+  color: #fff;
+}
+
+.buy-item .time {
+  color: #666;
+}
+
+/* Winner Modal */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal {
+  background: #1a1a2e;
+  border-radius: 1rem;
+  padding: 2rem;
+  max-width: 400px;
+  width: 90%;
+  text-align: center;
+}
+
+.modal h2 {
+  margin: 0 0 1.5rem 0;
+  color: #4ade80;
+}
+
+.winner-info {
+  margin-bottom: 1.5rem;
+}
+
+.winner-label,
+.payout-label {
+  font-size: 0.75rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.25rem;
+}
+
+.winner-address {
+  font-family: monospace;
+  font-size: 1rem;
+  color: #fff;
+  margin-bottom: 1rem;
+}
+
+.payout-amount {
+  font-size: 1.5rem;
+  font-weight: bold;
+  color: #4ade80;
+}
+
+.modal-close {
+  padding: 0.75rem 2rem;
+  font-size: 1rem;
+  border: none;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  background: #4ade80;
+  color: #000;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+
+.modal-close:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(74, 222, 128, 0.4);
+}
