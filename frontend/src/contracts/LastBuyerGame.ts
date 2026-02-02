@@ -6,7 +6,14 @@ export const LAST_BUYER_GAME_ABI = [
   },
   {
     type: 'function',
-    name: 'BASE_KEY_PRICE',
+    name: 'BASE_PRICE',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'PRICE_INCREMENT',
     inputs: [],
     outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
     stateMutability: 'view',
@@ -34,6 +41,27 @@ export const LAST_BUYER_GAME_ABI = [
   },
   {
     type: 'function',
+    name: 'WINNER_BPS',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'DIVIDENDS_BPS',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'SEED_BPS',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
     name: 'TIME_EXTENSION',
     inputs: [],
     outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
@@ -45,6 +73,27 @@ export const LAST_BUYER_GAME_ABI = [
     inputs: [],
     outputs: [],
     stateMutability: 'payable',
+  },
+  {
+    type: 'function',
+    name: 'buy',
+    inputs: [{ name: 'numKeys', type: 'uint256', internalType: 'uint256' }],
+    outputs: [],
+    stateMutability: 'payable',
+  },
+  {
+    type: 'function',
+    name: 'calculateBuyCost',
+    inputs: [{ name: 'numKeys', type: 'uint256', internalType: 'uint256' }],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'claimDividends',
+    inputs: [{ name: '_roundId', type: 'uint256', internalType: 'uint256' }],
+    outputs: [],
+    stateMutability: 'nonpayable',
   },
   {
     type: 'function',
@@ -62,6 +111,33 @@ export const LAST_BUYER_GAME_ABI = [
   },
   {
     type: 'function',
+    name: 'getBuyQuote',
+    inputs: [{ name: 'numKeys', type: 'uint256', internalType: 'uint256' }],
+    outputs: [
+      { name: 'cost', type: 'uint256', internalType: 'uint256' },
+      { name: 'avgPrice', type: 'uint256', internalType: 'uint256' },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'getClaimableDividends',
+    inputs: [
+      { name: 'player', type: 'address', internalType: 'address' },
+      { name: '_roundId', type: 'uint256', internalType: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'getCurrentKeyPrice',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
     name: 'getGameState',
     inputs: [],
     outputs: [
@@ -70,6 +146,46 @@ export const LAST_BUYER_GAME_ABI = [
       { name: '_pot', type: 'uint256', internalType: 'uint256' },
       { name: '_lastBuyer', type: 'address', internalType: 'address' },
       { name: '_roundActive', type: 'bool', internalType: 'bool' },
+      { name: '_totalKeys', type: 'uint256', internalType: 'uint256' },
+      { name: '_currentKeyPrice', type: 'uint256', internalType: 'uint256' },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'getPlayerKeys',
+    inputs: [{ name: 'player', type: 'address', internalType: 'address' }],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'getPlayerKeysInRound',
+    inputs: [
+      { name: 'player', type: 'address', internalType: 'address' },
+      { name: '_roundId', type: 'uint256', internalType: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'getRoundResult',
+    inputs: [{ name: '_roundId', type: 'uint256', internalType: 'uint256' }],
+    outputs: [
+      {
+        name: 'result',
+        type: 'tuple',
+        internalType: 'struct LastBuyerGame.RoundResult',
+        components: [
+          { name: 'winner', type: 'address', internalType: 'address' },
+          { name: 'potSize', type: 'uint256', internalType: 'uint256' },
+          { name: 'winnerPayout', type: 'uint256', internalType: 'uint256' },
+          { name: 'dividendsPayout', type: 'uint256', internalType: 'uint256' },
+          { name: 'totalKeys', type: 'uint256', internalType: 'uint256' },
+          { name: 'endTime', type: 'uint256', internalType: 'uint256' },
+        ],
+      },
     ],
     stateMutability: 'view',
   },
@@ -77,6 +193,26 @@ export const LAST_BUYER_GAME_ABI = [
     type: 'function',
     name: 'getTimeRemaining',
     inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'hasClaimedRound',
+    inputs: [
+      { name: '', type: 'address', internalType: 'address' },
+      { name: '', type: 'uint256', internalType: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool', internalType: 'bool' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'keysOwnedInRound',
+    inputs: [
+      { name: '', type: 'address', internalType: 'address' },
+      { name: '', type: 'uint256', internalType: 'uint256' },
+    ],
     outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
     stateMutability: 'view',
   },
@@ -116,12 +252,54 @@ export const LAST_BUYER_GAME_ABI = [
     stateMutability: 'view',
   },
   {
+    type: 'function',
+    name: 'roundResults',
+    inputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    outputs: [
+      { name: 'winner', type: 'address', internalType: 'address' },
+      { name: 'potSize', type: 'uint256', internalType: 'uint256' },
+      { name: 'winnerPayout', type: 'uint256', internalType: 'uint256' },
+      { name: 'dividendsPayout', type: 'uint256', internalType: 'uint256' },
+      { name: 'totalKeys', type: 'uint256', internalType: 'uint256' },
+      { name: 'endTime', type: 'uint256', internalType: 'uint256' },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'totalKeysThisRound',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
     type: 'event',
     name: 'Buy',
     inputs: [
       { name: 'buyer', type: 'address', indexed: true, internalType: 'address' },
       { name: 'roundId', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'numKeys', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'cost', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'newEndTime', type: 'uint256', indexed: false, internalType: 'uint256' },
+    ],
+    anonymous: false,
+  },
+  {
+    type: 'event',
+    name: 'DividendsClaimed',
+    inputs: [
+      { name: 'player', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'roundId', type: 'uint256', indexed: true, internalType: 'uint256' },
+      { name: 'amount', type: 'uint256', indexed: false, internalType: 'uint256' },
+    ],
+    anonymous: false,
+  },
+  {
+    type: 'event',
+    name: 'EmergencyWithdraw',
+    inputs: [
+      { name: 'owner', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'amount', type: 'uint256', indexed: false, internalType: 'uint256' },
     ],
     anonymous: false,
   },
@@ -132,6 +310,7 @@ export const LAST_BUYER_GAME_ABI = [
       { name: 'roundId', type: 'uint256', indexed: true, internalType: 'uint256' },
       { name: 'winner', type: 'address', indexed: false, internalType: 'address' },
       { name: 'payout', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'dividendPool', type: 'uint256', indexed: false, internalType: 'uint256' },
     ],
     anonymous: false,
   },
@@ -144,9 +323,14 @@ export const LAST_BUYER_GAME_ABI = [
     ],
     anonymous: false,
   },
+  { type: 'error', name: 'AlreadyClaimed', inputs: [] },
   { type: 'error', name: 'IncorrectPayment', inputs: [] },
+  { type: 'error', name: 'InvalidKeyAmount', inputs: [] },
+  { type: 'error', name: 'NoKeysInRound', inputs: [] },
+  { type: 'error', name: 'NotOwner', inputs: [] },
   { type: 'error', name: 'RoundExpired', inputs: [] },
   { type: 'error', name: 'RoundNotActive', inputs: [] },
+  { type: 'error', name: 'RoundNotEnded', inputs: [] },
   { type: 'error', name: 'RoundNotExpired', inputs: [] },
   { type: 'error', name: 'TransferFailed', inputs: [] },
 ] as const
@@ -154,5 +338,8 @@ export const LAST_BUYER_GAME_ABI = [
 // Contract address - set this after deployment
 export const CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS as `0x${string}` | undefined
 
-// Key price in wei
-export const KEY_PRICE = BigInt('1000000000000000') // 0.001 ETH
+// Base price in wei (first key price)
+export const BASE_PRICE = BigInt('500000000000000') // 0.0005 ETH
+
+// Price increment per key
+export const PRICE_INCREMENT = BigInt('50000000000000') // 0.00005 ETH

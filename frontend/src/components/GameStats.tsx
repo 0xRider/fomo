@@ -1,12 +1,14 @@
 import { formatEther } from 'viem'
+import { HistoryIcon, EthIcon, UserIcon, KeyIcon } from './Icons'
 
 interface GameStatsProps {
   pot: bigint | undefined
   lastBuyer: string | undefined
   roundId: bigint | undefined
+  totalKeys?: bigint
 }
 
-export function GameStats({ pot, lastBuyer, roundId }: GameStatsProps) {
+export function GameStats({ pot, lastBuyer, roundId, totalKeys }: GameStatsProps) {
   const formatAddress = (address: string) => {
     if (address === '0x0000000000000000000000000000000000000000') {
       return 'No one yet'
@@ -17,11 +19,17 @@ export function GameStats({ pot, lastBuyer, roundId }: GameStatsProps) {
   return (
     <div className="game-stats">
       <div className="stat">
+        <div className="stat-icon">
+          <HistoryIcon size={16} />
+        </div>
         <label>Round</label>
         <span className="stat-value">#{roundId?.toString() ?? '-'}</span>
       </div>
 
       <div className="stat pot">
+        <div className="stat-icon pot-icon">
+          <EthIcon size={20} />
+        </div>
         <label>Pot</label>
         <span className="stat-value">
           {pot !== undefined ? `${formatEther(pot)} ETH` : '-'}
@@ -29,7 +37,18 @@ export function GameStats({ pot, lastBuyer, roundId }: GameStatsProps) {
       </div>
 
       <div className="stat">
-        <label>Last Buyer</label>
+        <div className="stat-icon">
+          <KeyIcon size={16} />
+        </div>
+        <label>Keys Sold</label>
+        <span className="stat-value">{totalKeys?.toString() ?? '0'}</span>
+      </div>
+
+      <div className="stat">
+        <div className="stat-icon">
+          <UserIcon size={16} />
+        </div>
+        <label>Leader</label>
         <span className="stat-value address">
           {lastBuyer ? formatAddress(lastBuyer) : '-'}
         </span>

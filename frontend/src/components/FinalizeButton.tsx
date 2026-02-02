@@ -1,5 +1,6 @@
 import { useAccount, useChainId, useSwitchChain } from 'wagmi'
 import { useFinalize } from '../hooks/useGameActions'
+import { CheckIcon } from './Icons'
 
 interface FinalizeButtonProps {
   isExpired: boolean
@@ -53,7 +54,10 @@ export function FinalizeButton({ isExpired, disabled }: FinalizeButtonProps) {
       onClick={handleClick}
       disabled={isDisabled && !isWrongNetwork}
     >
-      {getButtonText()}
+      {!isLoading && isConnected && !isWrongNetwork && (
+        <CheckIcon size={18} className="btn-icon" />
+      )}
+      <span>{getButtonText()}</span>
     </button>
   )
 }

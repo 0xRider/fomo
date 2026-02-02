@@ -1,4 +1,5 @@
 import type { BuyEvent } from '../hooks/useRecentBuys'
+import { FlameIcon } from './Icons'
 
 interface RecentBuysProps {
   buys: BuyEvent[]
@@ -19,7 +20,10 @@ export function RecentBuys({ buys }: RecentBuysProps) {
   if (buys.length === 0) {
     return (
       <div className="recent-buys">
-        <h3>Recent Buys</h3>
+        <h3>
+          <FlameIcon size={16} className="section-icon" />
+          <span>Recent Buys</span>
+        </h3>
         <p className="no-buys">No buys yet this session</p>
       </div>
     )
@@ -27,7 +31,10 @@ export function RecentBuys({ buys }: RecentBuysProps) {
 
   return (
     <div className="recent-buys">
-      <h3>Recent Buys</h3>
+      <h3>
+        <FlameIcon size={16} className="section-icon" />
+        <span>Recent Buys</span>
+      </h3>
       <ul>
         {buys.map((buy, index) => (
           <li key={`${buy.buyer}-${buy.timestamp}-${index}`} className="buy-item">

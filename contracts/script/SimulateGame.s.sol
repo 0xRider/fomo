@@ -18,7 +18,7 @@ contract SimulateGameScript is Script {
         address gameAddress = vm.envAddress("GAME_ADDRESS");
         LastBuyerGame game = LastBuyerGame(gameAddress);
 
-        uint256 keyPrice = game.BASE_KEY_PRICE();
+        uint256 keyPrice = game.BASE_PRICE();
 
         console.log("=== Simulating Game Activity ===");
         console.log("Game address:", gameAddress);

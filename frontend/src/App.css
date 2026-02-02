@@ -1,373 +1,1212 @@
 /* App Layout */
 .app {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 1rem;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 1rem;
 }
 
 header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem 0;
-  border-bottom: 1px solid #333;
-  margin-bottom: 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 0;
+    border-bottom: 1px solid #333;
+    margin-bottom: 2rem;
 }
 
 header h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  background: linear-gradient(135deg, #ff6b6b, #feca57);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+    margin: 0;
+    font-size: 1.5rem;
+    background: linear-gradient(135deg, #ff6b6b, #feca57);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
 }
 
 main {
-  flex: 1;
+    flex: 1;
 }
 
 footer {
-  text-align: center;
-  padding: 1rem 0;
-  border-top: 1px solid #333;
-  margin-top: 2rem;
-  color: #666;
-  font-size: 0.875rem;
+    text-align: center;
+    padding: 1rem 0;
+    border-top: 1px solid #333;
+    margin-top: 2rem;
+    color: #666;
+    font-size: 0.875rem;
 }
 
 footer .key-price {
-  color: #888;
-  margin-top: 0.25rem;
+    color: #888;
+    margin-top: 0.25rem;
+}
+
+footer .payout-info {
+    color: #666;
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
 }
 
 /* Loading/Error States */
 .loading,
 .not-configured,
 .error {
-  text-align: center;
-  padding: 3rem;
+    text-align: center;
+    padding: 3rem;
 }
 
 .error .error-message {
-  color: #ff6b6b;
-  font-family: monospace;
-  font-size: 0.875rem;
+    color: #ff6b6b;
+    font-family: monospace;
+    font-size: 0.875rem;
 }
 
 /* Game Container */
 .game-container {
-  background: #1a1a2e;
-  border-radius: 1rem;
-  padding: 2rem;
-  margin-bottom: 2rem;
+    background: #1a1a2e;
+    border-radius: 1rem;
+    padding: 2rem;
+    margin-bottom: 2rem;
 }
 
 /* Timer */
 .timer {
-  text-align: center;
-  margin-bottom: 2rem;
+    text-align: center;
+    margin-bottom: 2rem;
 }
 
 .timer-value {
-  font-size: 4rem;
-  font-weight: bold;
-  font-family: 'Courier New', monospace;
-  color: #fff;
+    font-size: 4rem;
+    font-weight: bold;
+    font-family: "Courier New", monospace;
+    color: #fff;
 }
 
 .timer.warning .timer-value {
-  color: #feca57;
-  animation: pulse 0.5s ease-in-out infinite;
+    color: #feca57;
+    animation: pulse 0.5s ease-in-out infinite;
 }
 
 .timer.expired .timer-value {
-  color: #ff6b6b;
+    color: #ff6b6b;
 }
 
 .timer-warning,
 .timer-expired {
-  display: block;
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
 }
 
 .timer-warning {
-  color: #feca57;
+    color: #feca57;
 }
 
 .timer-expired {
-  color: #ff6b6b;
+    color: #ff6b6b;
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
 }
 
 /* Game Stats */
 .game-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
-  margin-bottom: 2rem;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 2rem;
 }
 
 .stat {
-  text-align: center;
+    text-align: center;
 }
 
 .stat label {
-  display: block;
-  font-size: 0.75rem;
-  color: #888;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.25rem;
+    display: block;
+    font-size: 0.75rem;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.25rem;
 }
 
 .stat-value {
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: #fff;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #fff;
 }
 
 .stat.pot .stat-value {
-  color: #4ade80;
-  font-size: 1.5rem;
+    color: #4ade80;
+    font-size: 1.5rem;
 }
 
 .stat-value.address {
-  font-family: monospace;
-  font-size: 0.875rem;
+    font-family: monospace;
+    font-size: 0.875rem;
 }
 
 /* Actions */
 .actions {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* Dividends Claim */
+.dividends-claim {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 0.5rem;
+    padding: 1rem;
+    margin-top: 1.5rem;
+    border: 1px solid #4ade8040;
+}
+
+.dividends-claim h3 {
+    font-size: 0.875rem;
+    color: #4ade80;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 0.75rem 0;
+}
+
+.dividends-total {
+    text-align: center;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #4ade80;
+    margin-bottom: 1rem;
+}
+
+.dividends-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.dividend-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem;
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 0.375rem;
+}
+
+.round-label {
+    color: #888;
+    font-size: 0.875rem;
+}
+
+.dividend-amount {
+    font-family: monospace;
+    color: #fff;
+    font-size: 0.875rem;
+}
+
+.claim-btn {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid #4ade80;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: #4ade80;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.claim-btn:hover:not(:disabled) {
+    background: #4ade80;
+    color: #000;
+}
+
+.claim-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 /* Buy Button */
 .buy-button-container {
-  text-align: center;
+    text-align: center;
 }
 
 .time-warning {
-  color: #feca57;
-  font-size: 0.875rem;
-  margin-bottom: 0.5rem;
-  animation: pulse 0.5s ease-in-out infinite;
+    color: #feca57;
+    font-size: 0.875rem;
+    margin-bottom: 0.5rem;
+    animation: pulse 0.5s ease-in-out infinite;
 }
 
 .buy-button {
-  width: 100%;
-  padding: 1rem 2rem;
-  font-size: 1.125rem;
-  font-weight: 600;
-  border: none;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  transition: all 0.2s;
-  background: linear-gradient(135deg, #ff6b6b, #ee5a24);
-  color: white;
+    width: 100%;
+    padding: 1rem 2rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+    color: white;
 }
 
 .buy-button:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
 }
 
 .buy-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none;
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
 }
 
 .buy-button.switch-network {
-  background: linear-gradient(135deg, #feca57, #f39c12);
+    background: linear-gradient(135deg, #feca57, #f39c12);
 }
 
 .buy-button.warning {
-  animation: pulse 0.5s ease-in-out infinite;
+    animation: pulse 0.5s ease-in-out infinite;
+}
+
+/* Key Selector */
+.key-selector {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 0.5rem;
+    padding: 1rem;
+    margin-bottom: 1rem;
+}
+
+.key-count-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.key-adjust-btn {
+    width: 36px;
+    height: 36px;
+    border: 1px solid #444;
+    border-radius: 0.375rem;
+    background: #1a1a2e;
+    color: #fff;
+    font-size: 1.25rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.key-adjust-btn:hover:not(:disabled) {
+    border-color: #666;
+    background: #2a2a4e;
+}
+
+.key-adjust-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.key-input {
+    width: 60px;
+    padding: 0.5rem;
+    text-align: center;
+    font-size: 1.125rem;
+    font-weight: 600;
+    border: 1px solid #444;
+    border-radius: 0.375rem;
+    background: #1a1a2e;
+    color: #fff;
+}
+
+.key-input:focus {
+    outline: none;
+    border-color: #ff6b6b;
+}
+
+.price-info {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.875rem;
+    margin-bottom: 0.25rem;
+}
+
+.price-label {
+    color: #888;
+}
+
+.price-value {
+    color: #fff;
+    font-family: monospace;
+}
+
+.price-info.total {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid #333;
+}
+
+.price-info.total .price-label {
+    font-weight: 600;
+    color: #fff;
+}
+
+.price-info.total .price-value {
+    color: #4ade80;
+    font-weight: 600;
+}
+
+.your-keys {
+    margin-top: 0.5rem;
+    text-align: center;
+    font-size: 0.875rem;
+    color: #feca57;
 }
 
 /* Finalize Button */
 .finalize-button {
-  width: 100%;
-  padding: 1rem 2rem;
-  font-size: 1rem;
-  font-weight: 600;
-  border: 2px solid #4ade80;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  transition: all 0.2s;
-  background: transparent;
-  color: #4ade80;
+    width: 100%;
+    padding: 1rem 2rem;
+    font-size: 1rem;
+    font-weight: 600;
+    border: 2px solid #4ade80;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: transparent;
+    color: #4ade80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
 }
 
 .finalize-button:hover:not(:disabled) {
-  background: #4ade80;
-  color: #000;
+    background: #4ade80;
+    color: #000;
 }
 
 .finalize-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 /* Connect Button */
 .connect-button-container {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .connect-button,
 .disconnect-button {
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
-  border: 1px solid #333;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  background: #1a1a2e;
-  color: #fff;
-  transition: all 0.2s;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    border: 1px solid #333;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    background: #1a1a2e;
+    color: #fff;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
 }
 
 .connect-button:hover,
 .disconnect-button:hover {
-  border-color: #666;
-  background: #2a2a4e;
+    border-color: #666;
+    background: #2a2a4e;
 }
 
 .connected-address {
-  font-family: monospace;
-  font-size: 0.875rem;
-  color: #4ade80;
+    font-family: monospace;
+    font-size: 0.875rem;
+    color: #4ade80;
+}
+
+/* Mini App User Profile */
+.user-profile-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    background: #1a1a2e;
+    border: 1px solid #333;
+    border-radius: 2rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.user-profile-btn:hover {
+    border-color: #8b5cf6;
+    background: #2a2a4e;
+}
+
+.user-pfp {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.user-name {
+    font-size: 0.875rem;
+    color: #fff;
+    font-weight: 500;
 }
 
 /* Recent Buys */
 .recent-buys {
-  background: #1a1a2e;
-  border-radius: 0.5rem;
-  padding: 1rem;
+    background: #1a1a2e;
+    border-radius: 0.5rem;
+    padding: 1rem;
 }
 
 .recent-buys h3 {
-  font-size: 0.875rem;
-  color: #888;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin: 0 0 1rem 0;
+    font-size: 0.875rem;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 1rem 0;
 }
 
 .recent-buys .no-buys {
-  color: #666;
-  font-size: 0.875rem;
-  text-align: center;
+    color: #666;
+    font-size: 0.875rem;
+    text-align: center;
 }
 
 .recent-buys ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+    list-style: none;
+    padding: 0;
+    margin: 0;
 }
 
 .buy-item {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid #333;
-  font-size: 0.875rem;
+    display: flex;
+    justify-content: space-between;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #333;
+    font-size: 0.875rem;
 }
 
 .buy-item:last-child {
-  border-bottom: none;
+    border-bottom: none;
 }
 
 .buy-item .buyer {
-  font-family: monospace;
-  color: #fff;
+    font-family: monospace;
+    color: #fff;
 }
 
 .buy-item .time {
-  color: #666;
+    color: #666;
 }
 
 /* Winner Modal */
 .modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
 }
 
 .modal {
-  background: #1a1a2e;
-  border-radius: 1rem;
-  padding: 2rem;
-  max-width: 400px;
-  width: 90%;
-  text-align: center;
+    background: #1a1a2e;
+    border-radius: 1rem;
+    padding: 2rem;
+    max-width: 400px;
+    width: 90%;
+    text-align: center;
 }
 
 .modal h2 {
-  margin: 0 0 1.5rem 0;
-  color: #4ade80;
+    margin: 0 0 1.5rem 0;
+    color: #4ade80;
 }
 
 .winner-info {
-  margin-bottom: 1.5rem;
+    margin-bottom: 1.5rem;
 }
 
 .winner-label,
 .payout-label {
-  font-size: 0.75rem;
-  color: #888;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.25rem;
+    font-size: 0.75rem;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.25rem;
 }
 
 .winner-address {
-  font-family: monospace;
-  font-size: 1rem;
-  color: #fff;
-  margin-bottom: 1rem;
+    font-family: monospace;
+    font-size: 1rem;
+    color: #fff;
+    margin-bottom: 1rem;
 }
 
 .payout-amount {
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: #4ade80;
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: #4ade80;
 }
 
 .modal-close {
-  padding: 0.75rem 2rem;
-  font-size: 1rem;
-  border: none;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  background: #4ade80;
-  color: #000;
-  font-weight: 600;
-  transition: all 0.2s;
+    padding: 0.75rem 2rem;
+    font-size: 1rem;
+    border: none;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    background: #4ade80;
+    color: #000;
+    font-weight: 600;
+    transition: all 0.2s;
 }
 
 .modal-close:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(74, 222, 128, 0.4);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(74, 222, 128, 0.4);
+}
+
+/* ============ Mobile Responsiveness ============ */
+
+@media (max-width: 480px) {
+    .app {
+        padding: 0.75rem;
+    }
+
+    header {
+        flex-direction: column;
+        gap: 1rem;
+        text-align: center;
+        padding: 0.75rem 0;
+        margin-bottom: 1rem;
+    }
+
+    header h1 {
+        font-size: 1.25rem;
+    }
+
+    .connect-button-container {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .game-container {
+        padding: 1.25rem;
+        border-radius: 0.75rem;
+    }
+
+    .timer-value {
+        font-size: 3rem;
+    }
+
+    .game-stats {
+        gap: 0.5rem;
+    }
+
+    .stat label {
+        font-size: 0.65rem;
+    }
+
+    .stat-value {
+        font-size: 1rem;
+    }
+
+    .stat.pot .stat-value {
+        font-size: 1.25rem;
+    }
+
+    .stat-value.address {
+        font-size: 0.7rem;
+    }
+
+    .buy-button {
+        padding: 1rem;
+        font-size: 1rem;
+    }
+
+    .finalize-button {
+        padding: 0.875rem;
+        font-size: 0.9rem;
+    }
+
+    .recent-buys {
+        padding: 0.75rem;
+    }
+
+    .buy-item {
+        font-size: 0.8rem;
+    }
+
+    .modal {
+        padding: 1.5rem;
+        margin: 1rem;
+    }
+
+    .modal h2 {
+        font-size: 1.25rem;
+    }
+
+    .payout-amount {
+        font-size: 1.25rem;
+    }
+
+    footer {
+        font-size: 0.75rem;
+    }
+}
+
+/* Smaller phones */
+@media (max-width: 360px) {
+    .timer-value {
+        font-size: 2.5rem;
+    }
+
+    .game-stats {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+
+    .stat {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid #333;
+    }
+
+    .stat:last-child {
+        border-bottom: none;
+    }
+
+    .stat label {
+        margin-bottom: 0;
+    }
+}
+
+/* ============ Animations ============ */
+
+/* Pot increase animation */
+@keyframes potPulse {
+    0% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.1);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+.stat.pot.updated .stat-value {
+    animation: potPulse 0.3s ease-out;
+}
+
+/* New buy animation */
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateX(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.buy-item.new {
+    animation: slideIn 0.3s ease-out;
+}
+
+/* Timer urgency effects */
+.timer.critical .timer-value {
+    color: #ff4444;
+    animation: pulse 0.3s ease-in-out infinite;
+    text-shadow: 0 0 20px rgba(255, 68, 68, 0.5);
+}
+
+/* Button press effect */
+.buy-button:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+/* Loading spinner */
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.loading::after {
+    content: "";
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    border: 2px solid #333;
+    border-top-color: #4ade80;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-left: 0.5rem;
+    vertical-align: middle;
+}
+
+/* ============ Enhanced Visual Effects ============ */
+
+/* Glow effect for active game */
+.game-container {
+    position: relative;
+    overflow: hidden;
+}
+
+.game-container::before {
+    content: "";
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(
+        circle,
+        rgba(74, 222, 128, 0.03) 0%,
+        transparent 70%
+    );
+    pointer-events: none;
+}
+
+/* Pot glow when high */
+.stat.pot .stat-value {
+    text-shadow: 0 0 10px rgba(74, 222, 128, 0.3);
+}
+
+/* Better focus states for accessibility */
+button:focus-visible {
+    outline: 2px solid #4ade80;
+    outline-offset: 2px;
+}
+
+/* Smooth transitions everywhere */
+* {
+    transition-property:
+        color, background-color, border-color, opacity, transform;
+    transition-duration: 0.15s;
+    transition-timing-function: ease-out;
+}
+
+/* Disable transitions for reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* ============ Activity Section ============ */
+
+.activity-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+@media (max-width: 600px) {
+    .activity-section {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ============ Leaderboard ============ */
+
+.leaderboard {
+    background: #1a1a2e;
+    border-radius: 0.5rem;
+    padding: 1rem;
+}
+
+.leaderboard h3 {
+    font-size: 0.875rem;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 1rem 0;
+}
+
+.leaderboard .no-winners,
+.leaderboard .loading-text {
+    color: #666;
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+.leaderboard-stats {
+    display: flex;
+    justify-content: space-around;
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #333;
+}
+
+.lb-stat {
+    text-align: center;
+}
+
+.lb-stat-value {
+    display: block;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #4ade80;
+}
+
+.lb-stat-label {
+    font-size: 0.65rem;
+    color: #666;
+    text-transform: uppercase;
+}
+
+.winners-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.winner-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #333;
+    font-size: 0.8rem;
+}
+
+.winner-item:last-child {
+    border-bottom: none;
+}
+
+.winner-round {
+    color: #666;
+    min-width: 2.5rem;
+}
+
+.winner-address {
+    font-family: monospace;
+    color: #fff;
+    flex: 1;
+    text-align: center;
+}
+
+.winner-payout {
+    color: #4ade80;
+    font-weight: 500;
+    text-align: right;
+    min-width: 5rem;
+}
+
+.more-winners {
+    text-align: center;
+    color: #666;
+    font-size: 0.75rem;
+    margin-top: 0.5rem;
+    margin-bottom: 0;
+}
+
+/* ============ Share Buttons ============ */
+
+.share-buttons {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.share-btn {
+    padding: 0.5rem 1rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    border: none;
+    border-radius: 0.375rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.share-btn.twitter {
+    background: #1da1f2;
+    color: white;
+}
+
+.share-btn.twitter:hover {
+    background: #0d8ddb;
+}
+
+.share-btn.farcaster {
+    background: #8b5cf6;
+    color: white;
+}
+
+.share-btn.farcaster:hover {
+    background: #7c3aed;
+}
+
+.share-btn.copy {
+    background: #333;
+    color: #fff;
+    border: 1px solid #444;
+}
+
+.share-btn.copy:hover {
+    background: #444;
+}
+
+/* Winner modal enhancements */
+.modal.winner-you {
+    border: 2px solid #4ade80;
+    box-shadow: 0 0 40px rgba(74, 222, 128, 0.3);
+}
+
+.modal .you-won {
+    font-size: 2rem;
+    color: #4ade80;
+    text-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
+}
+
+@keyframes confetti {
+    0% {
+        transform: translateY(0) rotate(0deg);
+        opacity: 1;
+    }
+    100% {
+        transform: translateY(-100px) rotate(720deg);
+        opacity: 0;
+    }
+}
+
+/* ============ Logo ============ */
+
+.logo-container {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.logo-text {
+    font-size: 1.5rem;
+    font-weight: 700;
+    background: transparent;
+    background: linear-gradient(135deg, #ff6b6b, #feca57);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+@media (max-width: 480px) {
+    .logo-container {
+        gap: 0.5rem;
+    }
+
+    .logo-text {
+        font-size: 1.25rem;
+    }
+}
+
+/* ============ Stat Icons ============ */
+
+.stat-icon {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 0.25rem;
+    color: #666;
+}
+
+.stat-icon.pot-icon {
+    color: #4ade80;
+}
+
+.stat-icon svg {
+    opacity: 0.8;
+}
+
+/* ============ Section Header Icons ============ */
+
+.recent-buys h3,
+.leaderboard h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.section-icon {
+    color: #feca57;
+}
+
+/* ============ Leaderboard Icons ============ */
+
+.lb-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.lb-icon {
+    color: #666;
+}
+
+/* ============ Button Icons ============ */
+
+.buy-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+.btn-icon {
+    flex-shrink: 0;
+}
+
+.time-warning {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+}
+
+.time-warning svg {
+    flex-shrink: 0;
+}
+
+/* ============ Share Button Icons ============ */
+
+.share-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.share-btn svg {
+    flex-shrink: 0;
+}
+
+/* ============ Modal Trophy ============ */
+
+.modal {
+    position: relative;
+}
+
+.modal-trophy {
+    margin-bottom: 1rem;
+}
+
+.trophy-default {
+    color: #feca57;
+}
+
+.trophy-winner {
+    color: #4ade80;
+    filter: drop-shadow(0 0 10px rgba(74, 222, 128, 0.5));
+    animation: trophyGlow 1.5s ease-in-out infinite;
+}
+
+@keyframes trophyGlow {
+    0%,
+    100% {
+        filter: drop-shadow(0 0 10px rgba(74, 222, 128, 0.5));
+    }
+    50% {
+        filter: drop-shadow(0 0 20px rgba(74, 222, 128, 0.8));
+    }
+}
+
+/* ============ Sparkle Animations (replacing emoji confetti) ============ */
+
+.sparkle {
+    position: absolute;
+    color: #feca57;
+    opacity: 0;
+    animation: sparkleFloat 2s ease-out infinite;
+}
+
+.sparkle-1 {
+    top: 0.5rem;
+    left: 1rem;
+    animation-delay: 0s;
+}
+
+.sparkle-2 {
+    top: 1rem;
+    right: 1rem;
+    animation-delay: 0.3s;
+}
+
+.sparkle-3 {
+    bottom: 2rem;
+    left: 0.5rem;
+    animation-delay: 0.6s;
+}
+
+.sparkle-4 {
+    bottom: 1.5rem;
+    right: 0.5rem;
+    animation-delay: 0.9s;
+}
+
+@keyframes sparkleFloat {
+    0% {
+        opacity: 0;
+        transform: translateY(10px) scale(0.5) rotate(0deg);
+    }
+    20% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translateY(-30px) scale(1.2) rotate(180deg);
+    }
+}
+
+/* ============ Buy Button Loading Animation ============ */
+
+@keyframes pulse-glow {
+    0%,
+    100% {
+        opacity: 1;
+        filter: drop-shadow(0 0 4px #ff6b35);
+    }
+    50% {
+        opacity: 0.7;
+        filter: drop-shadow(0 0 12px #ff6b35);
+    }
+}
+
+.buy-button .loading-icon {
+    animation: pulse-glow 1s ease-in-out infinite;
+    color: #feca57;
+}
+
+.buy-button.loading-state {
+    background: linear-gradient(135deg, #ff8c42, #ee5a24);
 }

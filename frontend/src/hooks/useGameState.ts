@@ -28,12 +28,14 @@ export function useGameState() {
       pot: undefined,
       lastBuyer: undefined,
       roundActive: undefined,
+      totalKeys: undefined,
+      currentKeyPrice: undefined,
       isLoading,
       error,
     }
   }
 
-  const [roundId, endTime, pot, lastBuyer, roundActive] = data
+  const [roundId, endTime, pot, lastBuyer, roundActive, totalKeys, currentKeyPrice] = data
 
   return {
     roundId,
@@ -41,6 +43,8 @@ export function useGameState() {
     pot,
     lastBuyer,
     roundActive,
+    totalKeys,
+    currentKeyPrice,
     isLoading,
     error,
   }
