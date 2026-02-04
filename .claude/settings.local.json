@@ -6,7 +6,10 @@
       "Bash(cast call:*)",
       "Bash(chmod:*)",
       "Bash(forge test:*)",
-      "Bash(npm run build:*)"
+      "Bash(npm run build:*)",
+      "Bash(pnpm install:*)",
+      "Bash(forge script:*)",
+      "Bash(forge install:*)"
     ],
     "deny": [],
     "ask": []
