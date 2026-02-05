@@ -1,34 +1,43 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-/// @title LastBuyerGame V2
-/// @notice A Fomo-style last-buyer-wins game with bonding curve pricing and dividends
-/// @dev Uses timestamp-based logic, no block number reliance
-contract LastBuyerGame {
-    // ============ Reentrancy Guard ============
-    uint256 private constant NOT_ENTERED = 1;
-    uint256 private constant ENTERED = 2;
-    uint256 private _status;
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
-    modifier nonReentrant() {
-        require(_status != ENTERED, "ReentrancyGuard: reentrant call");
-        _status = ENTERED;
-        _;
-        _status = NOT_ENTERED;
-    }
-
+/// @title LastBuyerGame V3
+/// @notice A Fomo-style last-buyer-wins game with bonding curve pricing and points-per-share dividends
+/// @dev Uses timestamp-based logic, no block number reliance. Gas-efficient dividend distribution.
+contract LastBuyerGame is ReentrancyGuard {
     // ============ Constants ============
-    uint256 public constant BASE_PRICE = 0.0005 ether;        // First key price
-    uint256 public constant PRICE_INCREMENT = 0.00005 ether;  // +0.00005 per key sold
+
+    // Pricing
+    uint256 public constant BASE_PRICE = 0.0005 ether;
+    uint256 public constant PRICE_INCREMENT = 0.00005 ether;
+    uint256 public constant MAX_KEYS_PER_BUY = 1000;
+
+    // Timer
     uint256 public constant TIME_EXTENSION = 20 minutes;
     uint256 public constant MAX_TIME_REMAINING = 1 hours;
-    uint256 public constant GRACE_PERIOD = 2 minutes;
+
+    // Payouts (end of round)
     uint256 public constant WINNER_BPS = 5000;        // 50% to winner
     uint256 public constant DIVIDENDS_BPS = 3000;     // 30% to key holders
-    uint256 public constant PROTOCOL_FEE_BPS = 1000;  // 10% to dev
+    uint256 public constant PROTOCOL_FEE_BPS = 1000;  // 10% to protocol
     uint256 public constant SEED_BPS = 1000;          // 10% carried to next round
 
-    // ============ Round Result Struct ============
+    // Per-buy distribution
+    uint256 public constant BUY_DIVIDENDS_BPS = 2500; // 25% of each buy to existing holders
+
+    // Points-per-share magnitude for precision
+    uint256 internal constant MAGNITUDE = 2**128;
+
+    // ============ Structs ============
+
+    struct Player {
+        uint256 keys;
+        int256 pointsCorrection;
+        uint256 withdrawnDividends;
+    }
+
     struct RoundResult {
         address winner;
         uint256 potSize;
@@ -38,7 +47,18 @@ contract LastBuyerGame {
         uint256 endTime;
     }
 
+    struct RoundResultFull {
+        uint256 roundId;
+        address winner;
+        uint256 potSize;
+        uint256 totalKeys;
+        uint256 winnerPayout;
+        uint256 dividendsPayout;
+        uint256 seedAmount;
+    }
+
     // ============ State Variables ============
+
     uint256 public roundId;
     uint256 public endTime;
     uint256 public pot;
@@ -47,21 +67,30 @@ contract LastBuyerGame {
     bool public roundActive;
     uint256 public totalKeysThisRound;
 
+    // Points-per-share dividend tracking
+    uint256 public pointsPerKey;
+    uint256 public dividendRemainder;
+
+    // Per-round PPK snapshots (prevents cross-round leakage)
+    mapping(uint256 => uint256) public roundPointsPerKey;
+
     // Per-player, per-round tracking
-    mapping(address => mapping(uint256 => uint256)) public keysOwnedInRound;
-    mapping(address => mapping(uint256 => bool)) public hasClaimedRound;
+    mapping(uint256 => mapping(address => Player)) public players;
 
     // Round history
     mapping(uint256 => RoundResult) public roundResults;
 
     // ============ Events ============
+
     event Buy(address indexed buyer, uint256 roundId, uint256 numKeys, uint256 cost, uint256 newEndTime);
     event RoundEnded(uint256 indexed roundId, address winner, uint256 payout, uint256 dividendPool);
     event RoundStarted(uint256 indexed roundId, uint256 endTime);
     event DividendsClaimed(address indexed player, uint256 indexed roundId, uint256 amount);
     event EmergencyWithdraw(address indexed owner, uint256 amount);
+    event TimerExtended(uint256 indexed roundId, uint256 newEndTime);
 
     // ============ Errors ============
+
     error RoundNotActive();
     error RoundExpired();
     error IncorrectPayment();
@@ -69,18 +98,19 @@ contract LastBuyerGame {
     error TransferFailed();
     error NotOwner();
     error InvalidKeyAmount();
-    error RoundNotEnded();
-    error AlreadyClaimed();
-    error NoKeysInRound();
+    error InvalidRound();
+    error NoDividends();
+    error InvalidAddress();
 
     // ============ Constructor ============
-    constructor(address _owner) {
-        owner = _owner;
-        _status = NOT_ENTERED;
-        roundId = 1;
-        roundActive = false;  // Waiting for first buyer
 
-        emit RoundStarted(roundId, 0);  // endTime=0 signals waiting state
+    constructor(address _owner) {
+        if (_owner == address(0)) revert InvalidAddress();
+        owner = _owner;
+        roundId = 1;
+        roundActive = false;
+
+        emit RoundStarted(roundId, 0);
     }
 
     // ============ External Functions ============
@@ -88,7 +118,7 @@ contract LastBuyerGame {
     /// @notice Buy multiple keys using bonding curve pricing
     /// @param numKeys Number of keys to purchase
     function buy(uint256 numKeys) external payable nonReentrant {
-        if (numKeys == 0) revert InvalidKeyAmount();
+        if (numKeys == 0 || numKeys > MAX_KEYS_PER_BUY) revert InvalidKeyAmount();
 
         // Start round if waiting for first buyer
         if (!roundActive) {
@@ -101,9 +131,21 @@ contract LastBuyerGame {
         uint256 cost = calculateBuyCost(numKeys);
         if (msg.value != cost) revert IncorrectPayment();
 
-        // Update state
-        pot += msg.value;
-        keysOwnedInRound[msg.sender][roundId] += numKeys;
+        // Distribute 25% to existing key holders BEFORE adding buyer's keys
+        uint256 dividendAmount = 0;
+        if (totalKeysThisRound > 0) {
+            dividendAmount = (msg.value * BUY_DIVIDENDS_BPS) / 10000;
+            pointsPerKey += (dividendAmount * MAGNITUDE) / totalKeysThisRound;
+        }
+
+        // Remaining goes to pot
+        pot += (msg.value - dividendAmount);
+
+        // Update player keys with points correction
+        Player storage player = players[roundId][msg.sender];
+        player.keys += numKeys;
+        player.pointsCorrection -= int256(pointsPerKey * numKeys);
+
         totalKeysThisRound += numKeys;
         lastBuyer = msg.sender;
 
@@ -126,9 +168,21 @@ contract LastBuyerGame {
         uint256 cost = getCurrentKeyPrice();
         if (msg.value != cost) revert IncorrectPayment();
 
-        // Update state
-        pot += msg.value;
-        keysOwnedInRound[msg.sender][roundId] += 1;
+        // Distribute 25% to existing key holders BEFORE adding buyer's keys
+        uint256 dividendAmount = 0;
+        if (totalKeysThisRound > 0) {
+            dividendAmount = (msg.value * BUY_DIVIDENDS_BPS) / 10000;
+            pointsPerKey += (dividendAmount * MAGNITUDE) / totalKeysThisRound;
+        }
+
+        // Remaining goes to pot
+        pot += (msg.value - dividendAmount);
+
+        // Update player keys with points correction
+        Player storage player = players[roundId][msg.sender];
+        player.keys += 1;
+        player.pointsCorrection -= int256(pointsPerKey * 1);
+
         totalKeysThisRound += 1;
         lastBuyer = msg.sender;
 
@@ -146,9 +200,7 @@ contract LastBuyerGame {
 
         // Safety: This shouldn't happen with start-on-first-buy, but protect funds
         if (lastBuyer == address(0) || totalKeysThisRound == 0) {
-            // No buyers somehow - roll everything to next round
             _startNewRound();
-            // pot stays intact for next round
             return;
         }
 
@@ -156,13 +208,21 @@ contract LastBuyerGame {
         address winner = lastBuyer;
         uint256 currentPot = pot;
 
-        // Calculate payouts with new structure (50/30/10/10)
+        // Calculate payouts (50/30/10/10)
         uint256 winnerPayout = (currentPot * WINNER_BPS) / 10000;
         uint256 dividendsPayout = (currentPot * DIVIDENDS_BPS) / 10000;
         uint256 protocolFee = (currentPot * PROTOCOL_FEE_BPS) / 10000;
         uint256 seed = currentPot - winnerPayout - dividendsPayout - protocolFee;
 
-        // Store round result (dividends stay in contract for claims)
+        // Distribute end-of-round dividends via points-per-share
+        if (totalKeysThisRound > 0) {
+            pointsPerKey += (dividendsPayout * MAGNITUDE) / totalKeysThisRound;
+        }
+
+        // Snapshot pointsPerKey for this round
+        roundPointsPerKey[currentRoundId] = pointsPerKey;
+
+        // Store round result
         roundResults[currentRoundId] = RoundResult({
             winner: winner,
             potSize: currentPot,
@@ -198,23 +258,35 @@ contract LastBuyerGame {
     /// @notice Claim dividends from a completed round
     /// @param _roundId The round to claim dividends from
     function claimDividends(uint256 _roundId) external nonReentrant {
-        if (_roundId >= roundId) revert RoundNotEnded();
-        if (hasClaimedRound[msg.sender][_roundId]) revert AlreadyClaimed();
+        if (_roundId == 0 || _roundId >= roundId) revert InvalidRound();
 
-        uint256 playerKeys = keysOwnedInRound[msg.sender][_roundId];
-        if (playerKeys == 0) revert NoKeysInRound();
+        Player storage player = players[_roundId][msg.sender];
+        uint256 owed = _dividendsOf(_roundId, msg.sender);
+        if (owed == 0) revert NoDividends();
 
-        RoundResult storage result = roundResults[_roundId];
-        uint256 share = (result.dividendsPayout * playerKeys) / result.totalKeys;
+        player.withdrawnDividends += owed;
 
-        hasClaimedRound[msg.sender][_roundId] = true;
+        (bool success, ) = msg.sender.call{value: owed}("");
+        if (!success) revert TransferFailed();
 
-        if (share > 0) {
-            (bool success, ) = msg.sender.call{value: share}("");
-            if (!success) revert TransferFailed();
+        emit DividendsClaimed(msg.sender, _roundId, owed);
+    }
+
+    /// @notice Claim dividends from all completed rounds
+    /// @return totalClaimed Total amount claimed across all rounds
+    function claimAllDividends() external nonReentrant returns (uint256 totalClaimed) {
+        for (uint256 r = 1; r < roundId; r++) {
+            uint256 owed = _dividendsOf(r, msg.sender);
+            if (owed > 0) {
+                players[r][msg.sender].withdrawnDividends += owed;
+                totalClaimed += owed;
+                emit DividendsClaimed(msg.sender, r, owed);
+            }
         }
+        if (totalClaimed == 0) revert NoDividends();
 
-        emit DividendsClaimed(msg.sender, _roundId, share);
+        (bool success, ) = msg.sender.call{value: totalClaimed}("");
+        if (!success) revert TransferFailed();
     }
 
     /// @notice Emergency withdraw all funds (owner only)
@@ -229,6 +301,7 @@ contract LastBuyerGame {
         lastBuyer = address(0);
         roundActive = false;
         totalKeysThisRound = 0;
+        pointsPerKey = 0;
 
         // Transfer all funds to owner
         if (balance > 0) {
@@ -273,7 +346,7 @@ contract LastBuyerGame {
     /// @param player Address to check
     /// @return Number of keys owned
     function getPlayerKeys(address player) external view returns (uint256) {
-        return keysOwnedInRound[player][roundId];
+        return players[roundId][player].keys;
     }
 
     /// @notice Get the number of keys a player owns in a specific round
@@ -281,7 +354,7 @@ contract LastBuyerGame {
     /// @param _roundId Round to check
     /// @return Number of keys owned
     function getPlayerKeysInRound(address player, uint256 _roundId) external view returns (uint256) {
-        return keysOwnedInRound[player][_roundId];
+        return players[_roundId][player].keys;
     }
 
     /// @notice Get the result of a completed round
@@ -296,17 +369,15 @@ contract LastBuyerGame {
     /// @param _roundId Round to check
     /// @return Claimable dividend amount in wei
     function getClaimableDividends(address player, uint256 _roundId) external view returns (uint256) {
-        if (_roundId >= roundId || hasClaimedRound[player][_roundId]) return 0;
-        uint256 playerKeys = keysOwnedInRound[player][_roundId];
-        if (playerKeys == 0) return 0;
-        return (roundResults[_roundId].dividendsPayout * playerKeys) / roundResults[_roundId].totalKeys;
+        if (_roundId == 0 || _roundId >= roundId) return 0;
+        return _dividendsOf(_roundId, player);
     }
 
     /// @notice Get the time remaining in the current round
     /// @return Time remaining in seconds, 0 if waiting or expired
     function getTimeRemaining() external view returns (uint256) {
         if (!roundActive) {
-            return 0;  // Waiting for first buyer
+            return 0;
         }
         if (block.timestamp >= endTime) {
             return 0;
@@ -338,47 +409,135 @@ contract LastBuyerGame {
         return (roundId, endTime, pot, lastBuyer, roundActive, totalKeysThisRound, getCurrentKeyPrice());
     }
 
+    /// @notice Get the latest N completed rounds
+    /// @param count Number of rounds to fetch
+    /// @return results Array of round results
+    function getLatestRounds(uint256 count) external view returns (RoundResultFull[] memory results) {
+        if (roundId <= 1) return new RoundResultFull[](0);
+
+        uint256 numCompleted = roundId - 1;
+        uint256 numToFetch = count < numCompleted ? count : numCompleted;
+
+        results = new RoundResultFull[](numToFetch);
+
+        for (uint256 i = 0; i < numToFetch; i++) {
+            uint256 rid = roundId - 1 - i;
+            RoundResult storage r = roundResults[rid];
+            results[i] = RoundResultFull({
+                roundId: rid,
+                winner: r.winner,
+                potSize: r.potSize,
+                totalKeys: r.totalKeys,
+                winnerPayout: r.winnerPayout,
+                dividendsPayout: r.dividendsPayout,
+                seedAmount: (r.potSize * SEED_BPS) / 10000
+            });
+        }
+    }
+
+    /// @notice Get a batch of round results starting from a specific round
+    /// @param startRound First round to fetch
+    /// @param count Number of rounds to fetch
+    /// @return results Array of round results
+    function getRoundResultsBatch(uint256 startRound, uint256 count) external view returns (RoundResultFull[] memory results) {
+        if (startRound == 0 || startRound >= roundId) return new RoundResultFull[](0);
+
+        uint256 available = roundId - startRound;
+        uint256 numToFetch = count < available ? count : available;
+
+        results = new RoundResultFull[](numToFetch);
+
+        for (uint256 i = 0; i < numToFetch; i++) {
+            uint256 rid = startRound + i;
+            RoundResult storage r = roundResults[rid];
+            results[i] = RoundResultFull({
+                roundId: rid,
+                winner: r.winner,
+                potSize: r.potSize,
+                totalKeys: r.totalKeys,
+                winnerPayout: r.winnerPayout,
+                dividendsPayout: r.dividendsPayout,
+                seedAmount: (r.potSize * SEED_BPS) / 10000
+            });
+        }
+    }
+
+    /// @notice Get total unclaimed dividends for a player across all completed rounds
+    /// @param player Address to check
+    /// @return total Total unclaimed dividends in wei
+    function totalUnclaimedDividends(address player) external view returns (uint256 total) {
+        for (uint256 r = 1; r < roundId; r++) {
+            total += _dividendsOf(r, player);
+        }
+    }
+
+    /// @notice Get player info for a specific round
+    /// @param _roundId Round to check
+    /// @param player Address to check
+    /// @return keys Number of keys owned
+    /// @return pointsCorrection Points correction value
+    /// @return withdrawnDividends Amount already withdrawn
+    function getPlayerInfo(uint256 _roundId, address player) external view returns (
+        uint256 keys,
+        int256 pointsCorrection,
+        uint256 withdrawnDividends
+    ) {
+        Player storage p = players[_roundId][player];
+        return (p.keys, p.pointsCorrection, p.withdrawnDividends);
+    }
+
     // ============ Internal Functions ============
+
+    /// @dev Calculate dividends owed to a player for a specific round
+    function _dividendsOf(uint256 _roundId, address addr) internal view returns (uint256) {
+        Player storage p = players[_roundId][addr];
+        if (p.keys == 0) return 0;
+
+        // Use snapshot for completed rounds, live value for current
+        uint256 ppk = _roundId < roundId ? roundPointsPerKey[_roundId] : pointsPerKey;
+        int256 totalEarned = int256(ppk * p.keys) + p.pointsCorrection;
+        if (totalEarned < 0) return 0;
+
+        uint256 earned = uint256(totalEarned) / MAGNITUDE;
+        if (earned <= p.withdrawnDividends) return 0;
+        return earned - p.withdrawnDividends;
+    }
 
     /// @dev Activate a waiting round (called on first buy)
     function _activateRound() internal {
         endTime = block.timestamp + MAX_TIME_REMAINING;
         roundActive = true;
+        pointsPerKey = 0;
 
         emit RoundStarted(roundId, endTime);
     }
 
-    /// @dev Extend the timer based on current state
+    /// @dev Extend the timer with flat extension (no grace period)
     /// @return newEndTime The new end time
     function _extendTimer() internal returns (uint256 newEndTime) {
-        // Calculate new end time
-        uint256 timeRemaining = endTime - block.timestamp;
+        newEndTime = block.timestamp + TIME_EXTENSION;
 
-        if (timeRemaining < GRACE_PERIOD) {
-            // If less than grace period remaining, set to grace period from now
-            newEndTime = block.timestamp + GRACE_PERIOD;
-        } else {
-            // Otherwise extend by TIME_EXTENSION
-            newEndTime = endTime + TIME_EXTENSION;
+        // Cap at max
+        if (newEndTime > block.timestamp + MAX_TIME_REMAINING) {
+            newEndTime = block.timestamp + MAX_TIME_REMAINING;
         }
 
-        // Cap at MAX_TIME_REMAINING from now
-        uint256 maxEndTime = block.timestamp + MAX_TIME_REMAINING;
-        if (newEndTime > maxEndTime) {
-            newEndTime = maxEndTime;
+        if (newEndTime > endTime) {
+            endTime = newEndTime;
+            emit TimerExtended(roundId, newEndTime);
         }
 
-        endTime = newEndTime;
-        return newEndTime;
+        return endTime;
     }
 
     /// @dev Prepare for next round (waiting state)
     function _startNewRound() internal {
         roundId++;
-        roundActive = false;  // Wait for first buyer
+        roundActive = false;
         totalKeysThisRound = 0;
-        endTime = 0;  // Reset - will be set on first buy
+        endTime = 0;
+        pointsPerKey = 0;
 
-        emit RoundStarted(roundId, 0);  // endTime=0 signals waiting
+        emit RoundStarted(roundId, 0);
     }
 }

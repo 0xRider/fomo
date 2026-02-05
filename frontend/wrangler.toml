@@ -2,14 +2,9 @@ name = "fomo-frontend"
 compatibility_date = "2024-12-01"
 pages_build_output_dir = "dist"
 
-# Staging environment
-[env.staging]
-name = "fomo-frontend-staging"
-# [env.staging.vars]
-# VITE_API_URL = "https://api.staging.example.com"
-
-# Production environment
-[env.production]
-name = "fomo-frontend"
-# [env.production.vars]
-# VITE_API_URL = "https://api.example.com"
+# Note: For Pages, use --project-name flag to target different projects:
+#   Staging:    wrangler pages deploy dist --project-name fomo-frontend-staging
+#   Production: wrangler pages deploy dist --project-name fomo-frontend
+#
+# Environment variables should be set in the Cloudflare Dashboard:
+#   Pages > Project > Settings > Environment variables

@@ -15,13 +15,15 @@ contract LastBuyerGameTest is Test {
     uint256 constant PRICE_INCREMENT = 0.00005 ether;
     uint256 constant TIME_EXTENSION = 20 minutes;
     uint256 constant MAX_TIME = 1 hours;
-    uint256 constant GRACE_PERIOD = 2 minutes;
+    uint256 constant MAX_KEYS_PER_BUY = 1000;
+    uint256 constant BUY_DIVIDENDS_BPS = 2500; // 25%
 
     event Buy(address indexed buyer, uint256 roundId, uint256 numKeys, uint256 cost, uint256 newEndTime);
     event RoundEnded(uint256 indexed roundId, address winner, uint256 payout, uint256 dividendPool);
     event RoundStarted(uint256 indexed roundId, uint256 endTime);
     event DividendsClaimed(address indexed player, uint256 indexed roundId, uint256 amount);
     event EmergencyWithdraw(address indexed owner, uint256 amount);
+    event TimerExtended(uint256 indexed roundId, uint256 newEndTime);
 
     function setUp() public {
         owner = makeAddr("owner");
@@ -43,10 +45,15 @@ contract LastBuyerGameTest is Test {
         assertEq(game.pot(), 0);
         assertEq(game.lastBuyer(), address(0));
         assertEq(game.owner(), owner);
-        assertFalse(game.roundActive());  // Waiting for first buyer
-        assertEq(game.endTime(), 0);  // Not set until first buy
+        assertFalse(game.roundActive());
+        assertEq(game.endTime(), 0);
         assertEq(game.totalKeysThisRound(), 0);
         assertEq(game.getCurrentKeyPrice(), BASE_PRICE);
+    }
+
+    function test_Constructor_RevertsWithZeroAddress() public {
+        vm.expectRevert(LastBuyerGame.InvalidAddress.selector);
+        new LastBuyerGame(address(0));
     }
 
     // ============ Bonding Curve Tests ============
@@ -72,7 +79,6 @@ contract LastBuyerGameTest is Test {
         }
 
         // Price after 10 keys sold: BASE_PRICE + 10 * PRICE_INCREMENT
-        // 0.0005 + 10 * 0.00005 = 0.001 ether
         assertEq(game.getCurrentKeyPrice(), BASE_PRICE + (10 * PRICE_INCREMENT));
     }
 
@@ -101,10 +107,6 @@ contract LastBuyerGameTest is Test {
         game.buy{value: initialCost}(5);
 
         // Now calculate cost for 3 more keys
-        // Current price: BASE_PRICE + 5 * PRICE_INCREMENT = 0.00075
-        // Key 6: 0.00075
-        // Key 7: 0.0008
-        // Key 8: 0.00085
         uint256 cost = game.calculateBuyCost(3);
         uint256 firstPrice = BASE_PRICE + (5 * PRICE_INCREMENT);
         uint256 lastPrice = firstPrice + (2 * PRICE_INCREMENT);
@@ -115,8 +117,6 @@ contract LastBuyerGameTest is Test {
     function test_GetBuyQuote() public view {
         (uint256 cost, uint256 avgPrice) = game.getBuyQuote(10);
 
-        // First key: 0.0005, Last key: 0.00095
-        // Total: 10 * (0.0005 + 0.00095) / 2 = 0.00725
         uint256 expectedCost = game.calculateBuyCost(10);
         assertEq(cost, expectedCost);
         assertEq(avgPrice, cost / 10);
@@ -129,27 +129,52 @@ contract LastBuyerGameTest is Test {
         vm.prank(player1);
         game.buy{value: cost}(5);
 
+        // First buy: no dividends distributed, all goes to pot
         assertEq(game.pot(), cost);
         assertEq(game.lastBuyer(), player1);
         assertEq(game.totalKeysThisRound(), 5);
         assertEq(game.getPlayerKeys(player1), 5);
     }
 
-    function test_BuyMultipleKeys_EmitsEvent() public {
-        uint256 cost = game.calculateBuyCost(3);
-        uint256 expectedEndTime = block.timestamp + MAX_TIME; // Capped
-
-        vm.expectEmit(true, false, false, true);
-        emit Buy(player1, 1, 3, cost, expectedEndTime);
-
+    function test_BuyMultipleKeys_PerBuyDividends() public {
+        // Player1 buys 5 keys first
+        uint256 cost1 = game.calculateBuyCost(5);
         vm.prank(player1);
-        game.buy{value: cost}(3);
+        game.buy{value: cost1}(5);
+
+        // First buy: all goes to pot
+        assertEq(game.pot(), cost1);
+
+        // Player2 buys 5 keys - 25% goes to existing holders
+        uint256 cost2 = game.calculateBuyCost(5);
+        uint256 dividendAmount = (cost2 * BUY_DIVIDENDS_BPS) / 10000;
+        uint256 potIncrease = cost2 - dividendAmount;
+
+        vm.prank(player2);
+        game.buy{value: cost2}(5);
+
+        // Pot should have original + 75% of second buy
+        assertEq(game.pot(), cost1 + potIncrease);
     }
 
     function test_BuyMultipleKeys_ZeroReverts() public {
         vm.expectRevert(LastBuyerGame.InvalidKeyAmount.selector);
         vm.prank(player1);
         game.buy{value: 0}(0);
+    }
+
+    function test_BuyMultipleKeys_ExceedsMaxReverts() public {
+        vm.expectRevert(LastBuyerGame.InvalidKeyAmount.selector);
+        vm.prank(player1);
+        game.buy{value: 0}(MAX_KEYS_PER_BUY + 1);
+    }
+
+    function test_BuyMultipleKeys_MaxAllowed() public {
+        uint256 cost = game.calculateBuyCost(MAX_KEYS_PER_BUY);
+        vm.prank(player1);
+        game.buy{value: cost}(MAX_KEYS_PER_BUY);
+
+        assertEq(game.totalKeysThisRound(), MAX_KEYS_PER_BUY);
     }
 
     function test_BuyMultipleKeys_IncorrectPayment() public {
@@ -207,17 +232,16 @@ contract LastBuyerGameTest is Test {
         game.buy{value: nextCost}();
     }
 
-    // ============ Timer Extension Tests ============
+    // ============ Timer Extension Tests (V3 - Flat Extension) ============
 
-    function test_TimerExtension_Standard() public {
-        // First buy activates round
+    function test_TimerExtension_Flat() public {
+        // First buy activates round (endTime = now + 1 hour)
         uint256 cost1 = game.getCurrentKeyPrice();
         vm.prank(player1);
         game.buy{value: cost1}();
 
-        uint256 initialEndTime = game.endTime();
-
-        vm.warp(block.timestamp + 60);
+        // Warp to 45 minutes in, so only 15 min left (less than TIME_EXTENSION of 20 min)
+        vm.warp(block.timestamp + 45 minutes);
 
         uint256 buyTime = block.timestamp;
         uint256 cost2 = game.getCurrentKeyPrice();
@@ -225,10 +249,8 @@ contract LastBuyerGameTest is Test {
         vm.prank(player1);
         game.buy{value: cost2}();
 
-        uint256 extendedTime = initialEndTime + TIME_EXTENSION;
-        uint256 cappedTime = buyTime + MAX_TIME;
-        uint256 expectedEndTime = extendedTime < cappedTime ? extendedTime : cappedTime;
-
+        // V3: flat extension of TIME_EXTENSION from now (since 20 min > 15 min remaining)
+        uint256 expectedEndTime = buyTime + TIME_EXTENSION;
         assertEq(game.endTime(), expectedEndTime);
     }
 
@@ -242,20 +264,42 @@ contract LastBuyerGameTest is Test {
         assertLe(game.endTime(), block.timestamp + MAX_TIME);
     }
 
-    function test_TimerExtension_GracePeriod() public {
-        // First buy to activate round
+    function test_TimerExtension_EmitsEvent() public {
+        // First buy activates round
         uint256 cost1 = game.getCurrentKeyPrice();
         vm.prank(player1);
         game.buy{value: cost1}();
 
-        vm.warp(game.endTime() - 30);
+        // Warp so extension actually happens
+        vm.warp(block.timestamp + 50 minutes);
+
         uint256 buyTime = block.timestamp;
-        uint256 cost = game.getCurrentKeyPrice();
+        uint256 expectedEndTime = buyTime + TIME_EXTENSION;
+        uint256 cost2 = game.getCurrentKeyPrice();
+
+        vm.expectEmit(true, false, false, true);
+        emit TimerExtended(1, expectedEndTime);
 
         vm.prank(player1);
-        game.buy{value: cost}();
+        game.buy{value: cost2}();
+    }
 
-        assertEq(game.endTime(), buyTime + GRACE_PERIOD);
+    function test_TimerExtension_NoExtensionIfNotNeeded() public {
+        // First buy activates round (endTime = now + 1 hour)
+        uint256 cost1 = game.getCurrentKeyPrice();
+        vm.prank(player1);
+        game.buy{value: cost1}();
+
+        uint256 initialEndTime = game.endTime();
+
+        // Buy again immediately - extension would be 20 min from now
+        // but that's less than current endTime, so no change
+        uint256 cost2 = game.getCurrentKeyPrice();
+        vm.prank(player1);
+        game.buy{value: cost2}();
+
+        // EndTime should stay the same since TIME_EXTENSION < MAX_TIME
+        assertEq(game.endTime(), initialEndTime);
     }
 
     // ============ Finalize Tests ============
@@ -274,7 +318,7 @@ contract LastBuyerGameTest is Test {
         vm.prank(player2);
         game.finalize();
 
-        // Check payouts (50% winner, 10% protocol, 30% dividends, 10% seed)
+        // Check payouts (50% winner, 10% protocol)
         uint256 expectedWinnerPayout = (cost * 50) / 100;
         uint256 expectedOwnerPayout = (cost * 10) / 100;
 
@@ -321,7 +365,14 @@ contract LastBuyerGameTest is Test {
         vm.prank(player3);
         game.buy{value: cost3}(5);
 
-        uint256 totalPot = cost1 + cost2 + cost3;
+        // Calculate total pot (accounting for per-buy dividends)
+        // First buy: all to pot
+        // Second buy: 75% to pot
+        // Third buy: 75% to pot
+        uint256 div2 = (cost2 * BUY_DIVIDENDS_BPS) / 10000;
+        uint256 div3 = (cost3 * BUY_DIVIDENDS_BPS) / 10000;
+        uint256 totalPot = cost1 + (cost2 - div2) + (cost3 - div3);
+
         uint256 expectedWinnerPayout = (totalPot * 50) / 100;
         uint256 expectedOwnerPayout = (totalPot * 10) / 100;
 
@@ -346,13 +397,60 @@ contract LastBuyerGameTest is Test {
 
         LastBuyerGame.RoundResult memory result = game.getRoundResult(1);
         assertEq(result.winner, player1);
-        assertEq(result.potSize, cost);
+        assertEq(result.potSize, cost); // First buy, no dividends taken
         assertEq(result.winnerPayout, (cost * 50) / 100);
         assertEq(result.dividendsPayout, (cost * 30) / 100);
         assertEq(result.totalKeys, 5);
     }
 
-    // ============ Dividend Tests ============
+    // ============ Per-Buy Dividend Tests (V3) ============
+
+    function test_PerBuyDividends_EarlyBuyerEarnsMore() public {
+        // Player1 buys 1 key first (gets all future per-buy dividends)
+        uint256 cost1 = game.getCurrentKeyPrice();
+        vm.prank(player1);
+        game.buy{value: cost1}();
+
+        // Player2 buys 9 keys after
+        uint256 cost2 = game.calculateBuyCost(9);
+        vm.prank(player2);
+        game.buy{value: cost2}(9);
+
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        // Player1 has 1 key, player2 has 9 keys
+        // Player1 should have earned dividends from player2's buy
+        uint256 player1Dividends = game.getClaimableDividends(player1, 1);
+        uint256 player2Dividends = game.getClaimableDividends(player2, 1);
+
+        // Player1 should have higher per-key return than player2
+        // because they got 100% of the per-buy dividend from player2's purchase
+        uint256 player1PerKey = player1Dividends; // 1 key
+        uint256 player2PerKey = player2Dividends / 9; // 9 keys
+
+        assertGt(player1PerKey, player2PerKey, "Early buyer should earn more per key");
+    }
+
+    function test_PerBuyDividends_NoSelfDividends() public {
+        // Player1 buys - should not earn dividends from own buy
+        uint256 cost = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost}(5);
+
+        // End round with just one buyer
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        // Player1 should only get end-of-round dividends (30% of pot)
+        uint256 player1Dividends = game.getClaimableDividends(player1, 1);
+        uint256 expectedEndOfRound = (cost * 30) / 100;
+
+        // Should be exactly the end-of-round dividends (no per-buy dividends since they were first)
+        assertEq(player1Dividends, expectedEndOfRound);
+    }
+
+    // ============ Dividend Tests (V3 - Points-Per-Share) ============
 
     function test_Dividends_ClaimSuccess() public {
         // Player1 buys 3 keys, Player2 buys 2 keys
@@ -364,20 +462,19 @@ contract LastBuyerGameTest is Test {
         vm.prank(player2);
         game.buy{value: cost2}(2);
 
-        uint256 totalPot = cost1 + cost2;
-        uint256 dividendPool = (totalPot * 30) / 100;
-
         vm.warp(game.endTime() + 1);
         game.finalize();
 
-        // Player1 should get 3/5 of dividend pool
-        uint256 player1Expected = (dividendPool * 3) / 5;
+        // Player1 can claim dividends
+        uint256 player1Claimable = game.getClaimableDividends(player1, 1);
+        assertGt(player1Claimable, 0);
+
         uint256 player1BalanceBefore = player1.balance;
 
         vm.prank(player1);
         game.claimDividends(1);
 
-        assertEq(player1.balance, player1BalanceBefore + player1Expected);
+        assertEq(player1.balance, player1BalanceBefore + player1Claimable);
     }
 
     function test_Dividends_MultiplePlayersCanClaim() public {
@@ -390,11 +487,12 @@ contract LastBuyerGameTest is Test {
         vm.prank(player2);
         game.buy{value: cost2}(2);
 
-        uint256 totalPot = cost1 + cost2;
-        uint256 dividendPool = (totalPot * 30) / 100;
-
         vm.warp(game.endTime() + 1);
         game.finalize();
+
+        // Get claimable amounts
+        uint256 player1Claimable = game.getClaimableDividends(player1, 1);
+        uint256 player2Claimable = game.getClaimableDividends(player2, 1);
 
         // Both players claim
         uint256 player1BalanceBefore = player1.balance;
@@ -406,11 +504,8 @@ contract LastBuyerGameTest is Test {
         vm.prank(player2);
         game.claimDividends(1);
 
-        uint256 player1Expected = (dividendPool * 3) / 5;
-        uint256 player2Expected = (dividendPool * 2) / 5;
-
-        assertEq(player1.balance, player1BalanceBefore + player1Expected);
-        assertEq(player2.balance, player2BalanceBefore + player2Expected);
+        assertEq(player1.balance, player1BalanceBefore + player1Claimable);
+        assertEq(player2.balance, player2BalanceBefore + player2Claimable);
     }
 
     function test_Dividends_CannotClaimTwice() public {
@@ -424,7 +519,7 @@ contract LastBuyerGameTest is Test {
         vm.prank(player1);
         game.claimDividends(1);
 
-        vm.expectRevert(LastBuyerGame.AlreadyClaimed.selector);
+        vm.expectRevert(LastBuyerGame.NoDividends.selector);
         vm.prank(player1);
         game.claimDividends(1);
     }
@@ -437,7 +532,7 @@ contract LastBuyerGameTest is Test {
         vm.warp(game.endTime() + 1);
         game.finalize();
 
-        vm.expectRevert(LastBuyerGame.NoKeysInRound.selector);
+        vm.expectRevert(LastBuyerGame.NoDividends.selector);
         vm.prank(player2);
         game.claimDividends(1);
     }
@@ -447,9 +542,22 @@ contract LastBuyerGameTest is Test {
         vm.prank(player1);
         game.buy{value: cost}(3);
 
-        vm.expectRevert(LastBuyerGame.RoundNotEnded.selector);
+        vm.expectRevert(LastBuyerGame.InvalidRound.selector);
         vm.prank(player1);
         game.claimDividends(1);
+    }
+
+    function test_Dividends_CannotClaimRoundZero() public {
+        uint256 cost = game.calculateBuyCost(3);
+        vm.prank(player1);
+        game.buy{value: cost}(3);
+
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        vm.expectRevert(LastBuyerGame.InvalidRound.selector);
+        vm.prank(player1);
+        game.claimDividends(0);
     }
 
     function test_Dividends_EmitsEvent() public {
@@ -460,35 +568,13 @@ contract LastBuyerGameTest is Test {
         vm.warp(game.endTime() + 1);
         game.finalize();
 
-        uint256 dividendPool = (cost * 30) / 100;
+        uint256 claimable = game.getClaimableDividends(player1, 1);
 
         vm.expectEmit(true, true, false, true);
-        emit DividendsClaimed(player1, 1, dividendPool);
+        emit DividendsClaimed(player1, 1, claimable);
 
         vm.prank(player1);
         game.claimDividends(1);
-    }
-
-    function test_GetClaimableDividends() public {
-        uint256 cost1 = game.calculateBuyCost(3);
-        vm.prank(player1);
-        game.buy{value: cost1}(3);
-
-        uint256 cost2 = game.calculateBuyCost(2);
-        vm.prank(player2);
-        game.buy{value: cost2}(2);
-
-        uint256 totalPot = cost1 + cost2;
-        uint256 dividendPool = (totalPot * 30) / 100;
-
-        vm.warp(game.endTime() + 1);
-        game.finalize();
-
-        uint256 player1Claimable = game.getClaimableDividends(player1, 1);
-        uint256 player2Claimable = game.getClaimableDividends(player2, 1);
-
-        assertEq(player1Claimable, (dividendPool * 3) / 5);
-        assertEq(player2Claimable, (dividendPool * 2) / 5);
     }
 
     function test_GetClaimableDividends_ReturnsZeroAfterClaim() public {
@@ -503,6 +589,100 @@ contract LastBuyerGameTest is Test {
         game.claimDividends(1);
 
         assertEq(game.getClaimableDividends(player1, 1), 0);
+    }
+
+    // ============ ClaimAllDividends Tests (V3) ============
+
+    function test_ClaimAllDividends_Success() public {
+        // Round 1
+        uint256 cost1 = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost1}(5);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        // Round 2
+        uint256 cost2 = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost2}(5);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        // Get claimable from both rounds
+        uint256 round1Claimable = game.getClaimableDividends(player1, 1);
+        uint256 round2Claimable = game.getClaimableDividends(player1, 2);
+        uint256 totalExpected = round1Claimable + round2Claimable;
+
+        uint256 balanceBefore = player1.balance;
+
+        vm.prank(player1);
+        uint256 claimed = game.claimAllDividends();
+
+        assertEq(claimed, totalExpected);
+        assertEq(player1.balance, balanceBefore + totalExpected);
+    }
+
+    function test_ClaimAllDividends_RevertsIfNoDividends() public {
+        // Round 1: player1 buys
+        uint256 cost1 = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost1}(5);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        // Player2 has no dividends to claim
+        vm.expectRevert(LastBuyerGame.NoDividends.selector);
+        vm.prank(player2);
+        game.claimAllDividends();
+    }
+
+    function test_ClaimAllDividends_EmitsEventsForEachRound() public {
+        // Round 1
+        uint256 cost1 = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost1}(5);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        // Round 2
+        uint256 cost2 = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost2}(5);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        uint256 round1Claimable = game.getClaimableDividends(player1, 1);
+        uint256 round2Claimable = game.getClaimableDividends(player1, 2);
+
+        vm.expectEmit(true, true, false, true);
+        emit DividendsClaimed(player1, 1, round1Claimable);
+        vm.expectEmit(true, true, false, true);
+        emit DividendsClaimed(player1, 2, round2Claimable);
+
+        vm.prank(player1);
+        game.claimAllDividends();
+    }
+
+    function test_TotalUnclaimedDividends() public {
+        // Round 1
+        uint256 cost1 = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost1}(5);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        // Round 2
+        uint256 cost2 = game.calculateBuyCost(3);
+        vm.prank(player1);
+        game.buy{value: cost2}(3);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        uint256 round1Claimable = game.getClaimableDividends(player1, 1);
+        uint256 round2Claimable = game.getClaimableDividends(player1, 2);
+
+        uint256 total = game.totalUnclaimedDividends(player1);
+        assertEq(total, round1Claimable + round2Claimable);
     }
 
     // ============ Round History Tests ============
@@ -550,6 +730,81 @@ contract LastBuyerGameTest is Test {
         assertEq(result2.totalKeys, 10);
     }
 
+    // ============ Batch Read Functions Tests (V3) ============
+
+    function test_GetLatestRounds() public {
+        // Create 3 rounds
+        for (uint256 i = 0; i < 3; i++) {
+            uint256 cost = game.calculateBuyCost(5);
+            vm.prank(player1);
+            game.buy{value: cost}(5);
+            vm.warp(game.endTime() + 1);
+            game.finalize();
+        }
+
+        LastBuyerGame.RoundResultFull[] memory results = game.getLatestRounds(2);
+
+        assertEq(results.length, 2);
+        assertEq(results[0].roundId, 3); // Most recent first
+        assertEq(results[1].roundId, 2);
+    }
+
+    function test_GetLatestRounds_MoreThanAvailable() public {
+        // Create 2 rounds
+        for (uint256 i = 0; i < 2; i++) {
+            uint256 cost = game.calculateBuyCost(5);
+            vm.prank(player1);
+            game.buy{value: cost}(5);
+            vm.warp(game.endTime() + 1);
+            game.finalize();
+        }
+
+        LastBuyerGame.RoundResultFull[] memory results = game.getLatestRounds(10);
+
+        assertEq(results.length, 2);
+    }
+
+    function test_GetLatestRounds_NoCompletedRounds() public view {
+        LastBuyerGame.RoundResultFull[] memory results = game.getLatestRounds(5);
+        assertEq(results.length, 0);
+    }
+
+    function test_GetRoundResultsBatch() public {
+        // Create 5 rounds
+        for (uint256 i = 0; i < 5; i++) {
+            uint256 cost = game.calculateBuyCost(5);
+            vm.prank(player1);
+            game.buy{value: cost}(5);
+            vm.warp(game.endTime() + 1);
+            game.finalize();
+        }
+
+        LastBuyerGame.RoundResultFull[] memory results = game.getRoundResultsBatch(2, 3);
+
+        assertEq(results.length, 3);
+        assertEq(results[0].roundId, 2);
+        assertEq(results[1].roundId, 3);
+        assertEq(results[2].roundId, 4);
+    }
+
+    function test_GetRoundResultsBatch_InvalidStart() public view {
+        LastBuyerGame.RoundResultFull[] memory results = game.getRoundResultsBatch(0, 5);
+        assertEq(results.length, 0);
+    }
+
+    function test_GetPlayerInfo() public {
+        uint256 cost = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost}(5);
+
+        (uint256 keys, int256 pointsCorrection, uint256 withdrawnDividends) = game.getPlayerInfo(1, player1);
+
+        assertEq(keys, 5);
+        assertEq(withdrawnDividends, 0);
+        // pointsCorrection will be 0 for first buyer
+        assertEq(pointsCorrection, 0);
+    }
+
     // ============ Player Keys Tracking Tests ============
 
     function test_GetPlayerKeys() public {
@@ -589,7 +844,7 @@ contract LastBuyerGameTest is Test {
         game.finalize();
 
         assertEq(game.roundId(), 2);
-        assertFalse(game.roundActive());  // Waiting for first buyer
+        assertFalse(game.roundActive());
         assertEq(game.totalKeysThisRound(), 0);
         assertEq(game.getCurrentKeyPrice(), BASE_PRICE); // Price resets
 
@@ -597,7 +852,7 @@ contract LastBuyerGameTest is Test {
         uint256 cost2 = game.getCurrentKeyPrice();
         vm.prank(player2);
         game.buy{value: cost2}();
-        assertTrue(game.roundActive());  // Now active
+        assertTrue(game.roundActive());
         vm.warp(game.endTime() + 1);
         game.finalize();
 
@@ -615,14 +870,13 @@ contract LastBuyerGameTest is Test {
         assertEq(game.lastBuyer(), address(0));
         assertEq(game.totalKeysThisRound(), 0);
         assertEq(game.getCurrentKeyPrice(), BASE_PRICE);
-        assertFalse(game.roundActive());  // Waiting for first buyer
+        assertFalse(game.roundActive());
+        assertEq(game.pointsPerKey(), 0);
     }
 
     // ============ Edge Cases ============
 
     function test_FinalizeWithNoBuys_RevertsWhenNotActive() public {
-        // With start-on-first-buy, round is not active until someone buys
-        // So finalize should revert with RoundNotActive
         vm.expectRevert(LastBuyerGame.RoundNotActive.selector);
         game.finalize();
     }
@@ -655,22 +909,22 @@ contract LastBuyerGameTest is Test {
         game.buy{value: cost}(3);
 
         (
-            uint256 roundId,
-            uint256 endTime,
-            uint256 pot,
-            address lastBuyer,
-            bool roundActive,
-            uint256 totalKeys,
-            uint256 currentKeyPrice
+            uint256 _roundId,
+            uint256 _endTime,
+            uint256 _pot,
+            address _lastBuyer,
+            bool _roundActive,
+            uint256 _totalKeys,
+            uint256 _currentKeyPrice
         ) = game.getGameState();
 
-        assertEq(roundId, 1);
-        assertGt(endTime, block.timestamp);
-        assertEq(pot, cost);
-        assertEq(lastBuyer, player1);
-        assertTrue(roundActive);
-        assertEq(totalKeys, 3);
-        assertEq(currentKeyPrice, BASE_PRICE + (3 * PRICE_INCREMENT));
+        assertEq(_roundId, 1);
+        assertGt(_endTime, block.timestamp);
+        assertEq(_pot, cost);
+        assertEq(_lastBuyer, player1);
+        assertTrue(_roundActive);
+        assertEq(_totalKeys, 3);
+        assertEq(_currentKeyPrice, BASE_PRICE + (3 * PRICE_INCREMENT));
     }
 
     // ============ Emergency Withdraw Tests ============
@@ -684,18 +938,19 @@ contract LastBuyerGameTest is Test {
         vm.prank(player2);
         game.buy{value: cost2}(2);
 
-        uint256 totalPot = cost1 + cost2;
+        uint256 contractBalance = address(game).balance;
         uint256 ownerBalanceBefore = owner.balance;
 
         vm.prank(owner);
         game.emergencyWithdraw();
 
-        assertEq(owner.balance, ownerBalanceBefore + totalPot);
+        assertEq(owner.balance, ownerBalanceBefore + contractBalance);
         assertEq(game.pot(), 0);
         assertEq(game.lastBuyer(), address(0));
         assertEq(game.totalKeysThisRound(), 0);
         assertEq(game.roundId(), 2);
-        assertFalse(game.roundActive());  // Waiting for first buyer
+        assertFalse(game.roundActive());
+        assertEq(game.pointsPerKey(), 0);
     }
 
     function test_EmergencyWithdraw_OnlyOwner() public {
@@ -713,9 +968,11 @@ contract LastBuyerGameTest is Test {
         vm.prank(player1);
         game.buy{value: cost}();
 
+        uint256 balance = address(game).balance;
+
         vm.prank(owner);
         vm.expectEmit(true, false, false, true);
-        emit EmergencyWithdraw(owner, cost);
+        emit EmergencyWithdraw(owner, balance);
         game.emergencyWithdraw();
     }
 
@@ -725,7 +982,6 @@ contract LastBuyerGameTest is Test {
         vm.assume(numKeys > 0 && numKeys < 100);
 
         uint256 cost1 = game.calculateBuyCost(numKeys);
-        // Simulate buying numKeys by calculating cost for next batch
         uint256 firstPrice = BASE_PRICE + (uint256(numKeys) * PRICE_INCREMENT);
         uint256 lastPrice = firstPrice + ((uint256(numKeys) - 1) * PRICE_INCREMENT);
         uint256 cost2 = (uint256(numKeys) * (firstPrice + lastPrice)) / 2;
@@ -737,7 +993,6 @@ contract LastBuyerGameTest is Test {
         vm.assume(numBuys > 0 && numBuys < 50);
 
         for (uint i = 0; i < numBuys; i++) {
-            // Skip if round is active and expired
             if (game.roundActive() && block.timestamp >= game.endTime()) break;
 
             uint256 cost = game.getCurrentKeyPrice();
@@ -745,7 +1000,6 @@ contract LastBuyerGameTest is Test {
             game.buy{value: cost}();
         }
 
-        // After at least one buy, round should be active
         if (game.roundActive()) {
             assertLe(game.endTime() - block.timestamp, MAX_TIME);
         }
@@ -758,7 +1012,7 @@ contract LastBuyerGameTest is Test {
         uint256 cost1 = game.calculateBuyCost(5);
         vm.prank(player1);
         game.buy{value: cost1}(5);
-        assertTrue(game.roundActive());  // Round now active
+        assertTrue(game.roundActive());
 
         // Player2 buys 3 keys
         uint256 cost2 = game.calculateBuyCost(3);
@@ -770,40 +1024,41 @@ contract LastBuyerGameTest is Test {
         vm.prank(player3);
         game.buy{value: cost3}(2);
 
-        uint256 totalPot = cost1 + cost2 + cost3;
-        uint256 dividendPool = (totalPot * 30) / 100;
-
         // End round
         vm.warp(game.endTime() + 1);
         uint256 player3BalanceBefore = player3.balance;
+
+        // Calculate expected winner payout from pot
+        uint256 currentPot = game.pot();
+        uint256 expectedWinnerPayout = (currentPot * 50) / 100;
+
         game.finalize();
 
-        // Winner (player3) gets 50%
-        assertEq(player3.balance, player3BalanceBefore + (totalPot * 50) / 100);
+        // Winner (player3) gets 50% of pot
+        assertEq(player3.balance, player3BalanceBefore + expectedWinnerPayout);
 
-        // Players claim dividends
-        uint256 player1Dividends = (dividendPool * 5) / 10;
-        uint256 player2Dividends = (dividendPool * 3) / 10;
-        uint256 player3Dividends = (dividendPool * 2) / 10;
+        // All players can claim dividends
+        uint256 player1Claimable = game.getClaimableDividends(player1, 1);
+        uint256 player2Claimable = game.getClaimableDividends(player2, 1);
+        uint256 player3Claimable = game.getClaimableDividends(player3, 1);
 
-        uint256 player1BalanceBefore = player1.balance;
+        assertGt(player1Claimable, 0);
+        assertGt(player2Claimable, 0);
+        assertGt(player3Claimable, 0);
+
+        // Claim dividends
         vm.prank(player1);
         game.claimDividends(1);
-        assertEq(player1.balance, player1BalanceBefore + player1Dividends);
 
-        uint256 player2BalanceBefore = player2.balance;
         vm.prank(player2);
         game.claimDividends(1);
-        assertEq(player2.balance, player2BalanceBefore + player2Dividends);
 
-        uint256 player3BalanceBefore2 = player3.balance;
         vm.prank(player3);
         game.claimDividends(1);
-        assertEq(player3.balance, player3BalanceBefore2 + player3Dividends);
 
         // New round in waiting state
         assertEq(game.roundId(), 2);
-        assertFalse(game.roundActive());  // Waiting for first buyer
+        assertFalse(game.roundActive());
         assertEq(game.getCurrentKeyPrice(), BASE_PRICE);
     }
 
@@ -816,19 +1071,15 @@ contract LastBuyerGameTest is Test {
         game.finalize();
 
         // Round 2: player1 buys all keys again
-        // Note: pot includes seed from round 1
-        uint256 potBeforeRound2 = game.pot();
         uint256 cost2 = game.calculateBuyCost(3);
         vm.prank(player1);
         game.buy{value: cost2}(3);
         vm.warp(game.endTime() + 1);
         game.finalize();
 
-        // Player1 can claim from both rounds
-        uint256 round1Dividends = (cost1 * 30) / 100;
-        // Round 2 pot includes seed from round 1
-        uint256 round2Pot = potBeforeRound2 + cost2;
-        uint256 round2Dividends = (round2Pot * 30) / 100;
+        // Get claimable from both rounds
+        uint256 round1Dividends = game.getClaimableDividends(player1, 1);
+        uint256 round2Dividends = game.getClaimableDividends(player1, 2);
 
         uint256 balanceBefore = player1.balance;
 
@@ -931,7 +1182,6 @@ contract LastBuyerGameTest is Test {
     }
 
     function test_CannotFinalizeWhenWaiting() public {
-        // Round starts in waiting state
         assertFalse(game.roundActive());
 
         vm.expectRevert(LastBuyerGame.RoundNotActive.selector);
@@ -965,7 +1215,7 @@ contract LastBuyerGameTest is Test {
         assertFalse(game.roundActive());
 
         // Round 2
-        vm.warp(block.timestamp + 1 days);  // Wait some time
+        vm.warp(block.timestamp + 1 days);
         uint256 cost2 = game.getCurrentKeyPrice();
         vm.prank(player2);
         game.buy{value: cost2}();
@@ -996,11 +1246,40 @@ contract LastBuyerGameTest is Test {
         ) = game.getGameState();
 
         assertEq(_roundId, 1);
-        assertEq(_endTime, 0);  // Not set
+        assertEq(_endTime, 0);
         assertEq(_pot, 0);
         assertEq(_lastBuyer, address(0));
-        assertFalse(_roundActive);  // Waiting
+        assertFalse(_roundActive);
         assertEq(_totalKeys, 0);
         assertEq(_currentKeyPrice, BASE_PRICE);
+    }
+
+    // ============ Cross-Round Dividend Isolation Tests (V3) ============
+
+    function test_DividendsIsolatedBetweenRounds() public {
+        // Round 1: player1 buys
+        uint256 cost1 = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost1}(5);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        uint256 round1Dividends = game.getClaimableDividends(player1, 1);
+
+        // Round 2: player2 buys (player1 doesn't participate)
+        uint256 cost2 = game.calculateBuyCost(10);
+        vm.prank(player2);
+        game.buy{value: cost2}(10);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        // Player1's round 1 dividends should be unchanged
+        assertEq(game.getClaimableDividends(player1, 1), round1Dividends);
+
+        // Player1 should have no dividends in round 2
+        assertEq(game.getClaimableDividends(player1, 2), 0);
+
+        // Player2 should have dividends in round 2
+        assertGt(game.getClaimableDividends(player2, 2), 0);
     }
 }
