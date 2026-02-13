@@ -1,13 +1,13 @@
 {
   "accountAssociation": {
-    "header": "eyJmaWQiOjAsInR5cGUiOiJjdXN0b2RpYWxTaWduZXIifQ",
-    "payload": "eyJkb21haW4iOiJsb2NhbGhvc3Q6NTE3NSJ9",
+    "header": "PLACEHOLDER_HEADER",
+    "payload": "PLACEHOLDER_PAYLOAD",
     "signature": "PLACEHOLDER_SIGNATURE"
   },
   "miniapp": {
     "name": "FOMO",
     "subtitle": "Last buyer wins the pot!",
-    "description": "A thrilling onchain game where the last buyer wins 90% of the pot. Buy keys, extend the timer, and claim the prize!",
+    "description": "A thrilling onchain game where the last buyer wins the pot. Buy keys, extend the timer, and claim the prize!",
     "iconUrl": "/icon.png",
     "homeUrl": "/",
     "splashImageUrl": "/splash.png",
@@ -15,9 +15,7 @@
     "webhookUrl": "/api/webhook",
     "categories": ["games", "defi"],
     "tags": ["game", "fomo", "lastbuyer", "base", "eth"],
-    "heroImages": [
-      "/hero1.png"
-    ],
+    "heroImages": ["/hero1.png"],
     "tagline": "Will you be the last buyer?",
     "ogTitle": "FOMO - Last Buyer Wins",
     "ogDescription": "Buy keys. Extend the timer. Win the pot.",

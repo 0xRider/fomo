@@ -2,7 +2,7 @@
 pragma solidity ^0.8.20;
 
 import {Script, console} from "forge-std/Script.sol";
-import {LastBuyerGame} from "../src/LastBuyerGame.sol";
+import {FomoGame} from "../src/FomoGame.sol";
 
 contract SimulateGameScript is Script {
     // Anvil's default test accounts

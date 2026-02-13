@@ -2,11 +2,11 @@
 pragma solidity ^0.8.20;
 
 import {Test, console, Vm} from "forge-std/Test.sol";
-import {LastBuyerGame} from "../src/LastBuyerGame.sol";
+import {FomoGame} from "../src/FomoGame.sol";
 
-contract LastBuyerGameTest is Test {
-    LastBuyerGame public game;
-    address public owner;
+contract FomoGameTest is Test {
+    FomoGame public game;
+    address public dev;
     address public player1;
     address public player2;
     address public player3;
@@ -22,11 +22,12 @@ contract LastBuyerGameTest is Test {
     event RoundEnded(uint256 indexed roundId, address winner, uint256 payout, uint256 dividendPool);
     event RoundStarted(uint256 indexed roundId, uint256 endTime);
     event DividendsClaimed(address indexed player, uint256 indexed roundId, uint256 amount);
-    event EmergencyWithdraw(address indexed owner, uint256 amount);
     event TimerExtended(uint256 indexed roundId, uint256 newEndTime);
+    event PendingWithdrawalCredited(address indexed recipient, uint256 amount);
+    event DevUpdated(address indexed oldDev, address indexed newDev);
 
     function setUp() public {
-        owner = makeAddr("owner");
+        dev = makeAddr("dev");
         player1 = makeAddr("player1");
         player2 = makeAddr("player2");
         player3 = makeAddr("player3");
@@ -35,7 +36,7 @@ contract LastBuyerGameTest is Test {
         vm.deal(player2, 100 ether);
         vm.deal(player3, 100 ether);
 
-        game = new LastBuyerGame(owner);
+        game = new FomoGame(dev);
     }
 
     // ============ Initial State Tests ============
@@ -44,7 +45,7 @@ contract LastBuyerGameTest is Test {
         assertEq(game.roundId(), 1);
         assertEq(game.pot(), 0);
         assertEq(game.lastBuyer(), address(0));
-        assertEq(game.owner(), owner);
+        assertEq(game.dev(), dev);
         assertFalse(game.roundActive());
         assertEq(game.endTime(), 0);
         assertEq(game.totalKeysThisRound(), 0);
@@ -52,8 +53,8 @@ contract LastBuyerGameTest is Test {
     }
 
     function test_Constructor_RevertsWithZeroAddress() public {
-        vm.expectRevert(LastBuyerGame.InvalidAddress.selector);
-        new LastBuyerGame(address(0));
+        vm.expectRevert(FomoGame.InvalidAddress.selector);
+        new FomoGame(address(0));
     }
 
     // ============ Bonding Curve Tests ============
@@ -158,13 +159,13 @@ contract LastBuyerGameTest is Test {
     }
 
     function test_BuyMultipleKeys_ZeroReverts() public {
-        vm.expectRevert(LastBuyerGame.InvalidKeyAmount.selector);
+        vm.expectRevert(FomoGame.InvalidKeyAmount.selector);
         vm.prank(player1);
         game.buy{value: 0}(0);
     }
 
     function test_BuyMultipleKeys_ExceedsMaxReverts() public {
-        vm.expectRevert(LastBuyerGame.InvalidKeyAmount.selector);
+        vm.expectRevert(FomoGame.InvalidKeyAmount.selector);
         vm.prank(player1);
         game.buy{value: 0}(MAX_KEYS_PER_BUY + 1);
     }
@@ -179,7 +180,7 @@ contract LastBuyerGameTest is Test {
 
     function test_BuyMultipleKeys_IncorrectPayment() public {
         uint256 cost = game.calculateBuyCost(5);
-        vm.expectRevert(LastBuyerGame.IncorrectPayment.selector);
+        vm.expectRevert(FomoGame.IncorrectPayment.selector);
         vm.prank(player1);
         game.buy{value: cost - 1}(5);
     }
@@ -211,7 +212,7 @@ contract LastBuyerGameTest is Test {
     }
 
     function test_BuySingleKey_IncorrectPayment() public {
-        vm.expectRevert(LastBuyerGame.IncorrectPayment.selector);
+        vm.expectRevert(FomoGame.IncorrectPayment.selector);
         vm.prank(player1);
         game.buy{value: BASE_PRICE - 1}();
     }
@@ -227,7 +228,7 @@ contract LastBuyerGameTest is Test {
 
         vm.warp(game.endTime() + 1);
 
-        vm.expectRevert(LastBuyerGame.RoundExpired.selector);
+        vm.expectRevert(FomoGame.RoundExpired.selector);
         vm.prank(player1);
         game.buy{value: nextCost}();
     }
@@ -313,17 +314,17 @@ contract LastBuyerGameTest is Test {
         vm.warp(game.endTime() + 1);
 
         uint256 player1BalanceBefore = player1.balance;
-        uint256 ownerBalanceBefore = owner.balance;
+        uint256 devBalanceBefore = dev.balance;
 
         vm.prank(player2);
         game.finalize();
 
         // Check payouts (50% winner, 10% protocol)
         uint256 expectedWinnerPayout = (cost * 50) / 100;
-        uint256 expectedOwnerPayout = (cost * 10) / 100;
+        uint256 expectedDevPayout = (cost * 10) / 100;
 
         assertEq(player1.balance, player1BalanceBefore + expectedWinnerPayout);
-        assertEq(owner.balance, ownerBalanceBefore + expectedOwnerPayout);
+        assertEq(dev.balance, devBalanceBefore + expectedDevPayout);
     }
 
     function test_Finalize_EmitsEvent() public {
@@ -347,7 +348,7 @@ contract LastBuyerGameTest is Test {
         vm.prank(player1);
         game.buy{value: cost}();
 
-        vm.expectRevert(LastBuyerGame.RoundNotExpired.selector);
+        vm.expectRevert(FomoGame.RoundNotExpired.selector);
         game.finalize();
     }
 
@@ -374,17 +375,17 @@ contract LastBuyerGameTest is Test {
         uint256 totalPot = cost1 + (cost2 - div2) + (cost3 - div3);
 
         uint256 expectedWinnerPayout = (totalPot * 50) / 100;
-        uint256 expectedOwnerPayout = (totalPot * 10) / 100;
+        uint256 expectedDevPayout = (totalPot * 10) / 100;
 
         vm.warp(game.endTime() + 1);
 
         uint256 player3BalanceBefore = player3.balance;
-        uint256 ownerBalanceBefore = owner.balance;
+        uint256 devBalanceBefore = dev.balance;
 
         game.finalize();
 
         assertEq(player3.balance, player3BalanceBefore + expectedWinnerPayout);
-        assertEq(owner.balance, ownerBalanceBefore + expectedOwnerPayout);
+        assertEq(dev.balance, devBalanceBefore + expectedDevPayout);
     }
 
     function test_Finalize_StoresRoundResult() public {
@@ -395,7 +396,7 @@ contract LastBuyerGameTest is Test {
         vm.warp(game.endTime() + 1);
         game.finalize();
 
-        LastBuyerGame.RoundResult memory result = game.getRoundResult(1);
+        FomoGame.RoundResult memory result = game.getRoundResult(1);
         assertEq(result.winner, player1);
         assertEq(result.potSize, cost); // First buy, no dividends taken
         assertEq(result.winnerPayout, (cost * 50) / 100);
@@ -519,7 +520,7 @@ contract LastBuyerGameTest is Test {
         vm.prank(player1);
         game.claimDividends(1);
 
-        vm.expectRevert(LastBuyerGame.NoDividends.selector);
+        vm.expectRevert(FomoGame.NoDividends.selector);
         vm.prank(player1);
         game.claimDividends(1);
     }
@@ -532,7 +533,7 @@ contract LastBuyerGameTest is Test {
         vm.warp(game.endTime() + 1);
         game.finalize();
 
-        vm.expectRevert(LastBuyerGame.NoDividends.selector);
+        vm.expectRevert(FomoGame.NoDividends.selector);
         vm.prank(player2);
         game.claimDividends(1);
     }
@@ -542,7 +543,7 @@ contract LastBuyerGameTest is Test {
         vm.prank(player1);
         game.buy{value: cost}(3);
 
-        vm.expectRevert(LastBuyerGame.InvalidRound.selector);
+        vm.expectRevert(FomoGame.InvalidRound.selector);
         vm.prank(player1);
         game.claimDividends(1);
     }
@@ -555,7 +556,7 @@ contract LastBuyerGameTest is Test {
         vm.warp(game.endTime() + 1);
         game.finalize();
 
-        vm.expectRevert(LastBuyerGame.InvalidRound.selector);
+        vm.expectRevert(FomoGame.InvalidRound.selector);
         vm.prank(player1);
         game.claimDividends(0);
     }
@@ -631,7 +632,7 @@ contract LastBuyerGameTest is Test {
         game.finalize();
 
         // Player2 has no dividends to claim
-        vm.expectRevert(LastBuyerGame.NoDividends.selector);
+        vm.expectRevert(FomoGame.NoDividends.selector);
         vm.prank(player2);
         game.claimAllDividends();
     }
@@ -696,7 +697,7 @@ contract LastBuyerGameTest is Test {
         uint256 finalizeTime = block.timestamp;
         game.finalize();
 
-        LastBuyerGame.RoundResult memory result = game.getRoundResult(1);
+        FomoGame.RoundResult memory result = game.getRoundResult(1);
         assertEq(result.winner, player1);
         assertEq(result.potSize, cost);
         assertEq(result.winnerPayout, (cost * 50) / 100);
@@ -720,8 +721,8 @@ contract LastBuyerGameTest is Test {
         vm.warp(game.endTime() + 1);
         game.finalize();
 
-        LastBuyerGame.RoundResult memory result1 = game.getRoundResult(1);
-        LastBuyerGame.RoundResult memory result2 = game.getRoundResult(2);
+        FomoGame.RoundResult memory result1 = game.getRoundResult(1);
+        FomoGame.RoundResult memory result2 = game.getRoundResult(2);
 
         assertEq(result1.winner, player1);
         assertEq(result1.totalKeys, 5);
@@ -742,7 +743,7 @@ contract LastBuyerGameTest is Test {
             game.finalize();
         }
 
-        LastBuyerGame.RoundResultFull[] memory results = game.getLatestRounds(2);
+        FomoGame.RoundResultFull[] memory results = game.getLatestRounds(2);
 
         assertEq(results.length, 2);
         assertEq(results[0].roundId, 3); // Most recent first
@@ -759,13 +760,13 @@ contract LastBuyerGameTest is Test {
             game.finalize();
         }
 
-        LastBuyerGame.RoundResultFull[] memory results = game.getLatestRounds(10);
+        FomoGame.RoundResultFull[] memory results = game.getLatestRounds(10);
 
         assertEq(results.length, 2);
     }
 
     function test_GetLatestRounds_NoCompletedRounds() public view {
-        LastBuyerGame.RoundResultFull[] memory results = game.getLatestRounds(5);
+        FomoGame.RoundResultFull[] memory results = game.getLatestRounds(5);
         assertEq(results.length, 0);
     }
 
@@ -779,7 +780,7 @@ contract LastBuyerGameTest is Test {
             game.finalize();
         }
 
-        LastBuyerGame.RoundResultFull[] memory results = game.getRoundResultsBatch(2, 3);
+        FomoGame.RoundResultFull[] memory results = game.getRoundResultsBatch(2, 3);
 
         assertEq(results.length, 3);
         assertEq(results[0].roundId, 2);
@@ -788,7 +789,7 @@ contract LastBuyerGameTest is Test {
     }
 
     function test_GetRoundResultsBatch_InvalidStart() public view {
-        LastBuyerGame.RoundResultFull[] memory results = game.getRoundResultsBatch(0, 5);
+        FomoGame.RoundResultFull[] memory results = game.getRoundResultsBatch(0, 5);
         assertEq(results.length, 0);
     }
 
@@ -877,7 +878,7 @@ contract LastBuyerGameTest is Test {
     // ============ Edge Cases ============
 
     function test_FinalizeWithNoBuys_RevertsWhenNotActive() public {
-        vm.expectRevert(LastBuyerGame.RoundNotActive.selector);
+        vm.expectRevert(FomoGame.RoundNotActive.selector);
         game.finalize();
     }
 
@@ -925,55 +926,6 @@ contract LastBuyerGameTest is Test {
         assertTrue(_roundActive);
         assertEq(_totalKeys, 3);
         assertEq(_currentKeyPrice, BASE_PRICE + (3 * PRICE_INCREMENT));
-    }
-
-    // ============ Emergency Withdraw Tests ============
-
-    function test_EmergencyWithdraw_Success() public {
-        uint256 cost1 = game.calculateBuyCost(3);
-        vm.prank(player1);
-        game.buy{value: cost1}(3);
-
-        uint256 cost2 = game.calculateBuyCost(2);
-        vm.prank(player2);
-        game.buy{value: cost2}(2);
-
-        uint256 contractBalance = address(game).balance;
-        uint256 ownerBalanceBefore = owner.balance;
-
-        vm.prank(owner);
-        game.emergencyWithdraw();
-
-        assertEq(owner.balance, ownerBalanceBefore + contractBalance);
-        assertEq(game.pot(), 0);
-        assertEq(game.lastBuyer(), address(0));
-        assertEq(game.totalKeysThisRound(), 0);
-        assertEq(game.roundId(), 2);
-        assertFalse(game.roundActive());
-        assertEq(game.pointsPerKey(), 0);
-    }
-
-    function test_EmergencyWithdraw_OnlyOwner() public {
-        uint256 cost = game.getCurrentKeyPrice();
-        vm.prank(player1);
-        game.buy{value: cost}();
-
-        vm.prank(player1);
-        vm.expectRevert(LastBuyerGame.NotOwner.selector);
-        game.emergencyWithdraw();
-    }
-
-    function test_EmergencyWithdraw_EmitsEvent() public {
-        uint256 cost = game.getCurrentKeyPrice();
-        vm.prank(player1);
-        game.buy{value: cost}();
-
-        uint256 balance = address(game).balance;
-
-        vm.prank(owner);
-        vm.expectEmit(true, false, false, true);
-        emit EmergencyWithdraw(owner, balance);
-        game.emergencyWithdraw();
     }
 
     // ============ Fuzz Tests ============
@@ -1184,7 +1136,7 @@ contract LastBuyerGameTest is Test {
     function test_CannotFinalizeWhenWaiting() public {
         assertFalse(game.roundActive());
 
-        vm.expectRevert(LastBuyerGame.RoundNotActive.selector);
+        vm.expectRevert(FomoGame.RoundNotActive.selector);
         game.finalize();
     }
 
@@ -1281,5 +1233,229 @@ contract LastBuyerGameTest is Test {
 
         // Player2 should have dividends in round 2
         assertGt(game.getClaimableDividends(player2, 2), 0);
+    }
+
+    // ============ C-1: Pull Pattern — Reverting Winner Tests ============
+
+    function test_Finalize_RevertingWinner_CreditsWithdrawal() public {
+        // Deploy a contract that rejects ETH
+        RevertingReceiver attacker = new RevertingReceiver(game);
+        vm.deal(address(attacker), 100 ether);
+
+        // Attacker buys a key to become lastBuyer
+        attacker.doBuy();
+
+        vm.warp(game.endTime() + 1);
+
+        uint256 expectedWinnerPayout = (game.pot() * 50) / 100;
+
+        // finalize should succeed even though winner can't receive ETH
+        game.finalize();
+
+        // Winner payout should be credited to pendingWithdrawals
+        assertEq(game.pendingWithdrawals(address(attacker)), expectedWinnerPayout);
+
+        // New round should have started
+        assertEq(game.roundId(), 2);
+    }
+
+    function test_Finalize_RevertingDev_CreditsWithdrawal() public {
+        // Deploy game with a reverting dev
+        RevertingReceiver revertingDev = new RevertingReceiver(game); // dummy, won't use this game
+        FomoGame gameWithRevertingDev = new FomoGame(address(revertingDev));
+
+        // Player buys a key
+        uint256 cost = gameWithRevertingDev.getCurrentKeyPrice();
+        vm.prank(player1);
+        gameWithRevertingDev.buy{value: cost}();
+
+        vm.warp(gameWithRevertingDev.endTime() + 1);
+
+        uint256 potBefore = gameWithRevertingDev.pot();
+        uint256 expectedProtocolFee = (potBefore * 10) / 100;
+
+        // finalize should succeed even though dev can't receive ETH
+        gameWithRevertingDev.finalize();
+
+        // Protocol fee should be credited to pendingWithdrawals
+        assertEq(gameWithRevertingDev.pendingWithdrawals(address(revertingDev)), expectedProtocolFee);
+    }
+
+    function test_WithdrawPending_Success() public {
+        // Setup: reverting winner gets credited
+        RevertingReceiver attacker = new RevertingReceiver(game);
+        vm.deal(address(attacker), 100 ether);
+        attacker.doBuy();
+
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        uint256 pending = game.pendingWithdrawals(address(attacker));
+        assertGt(pending, 0);
+
+        // Now allow the attacker to receive ETH and withdraw
+        attacker.setAcceptEth(true);
+        uint256 balanceBefore = address(attacker).balance;
+
+        attacker.doWithdrawPending();
+
+        assertEq(address(attacker).balance, balanceBefore + pending);
+        assertEq(game.pendingWithdrawals(address(attacker)), 0);
+    }
+
+    function test_WithdrawPending_RevertsIfNoPending() public {
+        vm.expectRevert(FomoGame.NoPendingWithdrawal.selector);
+        vm.prank(player1);
+        game.withdrawPending();
+    }
+
+    // ============ C-2: Dividend Remainder Tests ============
+
+    function test_DividendRemainder_TrackedOnBuy() public {
+        // Player1 buys 3 keys
+        uint256 cost1 = game.calculateBuyCost(3);
+        vm.prank(player1);
+        game.buy{value: cost1}(3);
+
+        // Player2 buys 7 keys — remainder may occur during PPK calc
+        uint256 cost2 = game.calculateBuyCost(7);
+        vm.prank(player2);
+        game.buy{value: cost2}(7);
+
+        // dividendRemainder should be >= 0 (might be 0 if division is exact)
+        // Just verify it's accessible and doesn't revert
+        game.dividendRemainder();
+    }
+
+    function test_DividendRemainder_RolledIntoNextRoundPot() public {
+        // Player1 buys 3 keys
+        uint256 cost1 = game.calculateBuyCost(3);
+        vm.prank(player1);
+        game.buy{value: cost1}(3);
+
+        // Player2 buys 7 keys to generate remainder
+        uint256 cost2 = game.calculateBuyCost(7);
+        vm.prank(player2);
+        game.buy{value: cost2}(7);
+
+        vm.warp(game.endTime() + 1);
+
+        uint256 potBefore = game.pot();
+        uint256 remainderBefore = game.dividendRemainder();
+
+        game.finalize();
+
+        // After finalize, remainder should be 0 (rolled into pot)
+        assertEq(game.dividendRemainder(), 0);
+
+        // Next round pot should include the remainder
+        if (remainderBefore > 0) {
+            // Seed = pot * 10%. The remainder from finalize's own PPK calc is also rolled in.
+            // Just verify pot > 0 and remainder was consumed
+            assertGt(game.pot(), 0);
+        }
+    }
+
+    // ============ H-2: setDev Tests ============
+
+    function test_SetDev_Success() public {
+        address newDev = makeAddr("newDev");
+
+        vm.prank(dev);
+        game.setDev(newDev);
+
+        assertEq(game.dev(), newDev);
+    }
+
+    function test_SetDev_RevertsIfNotDev() public {
+        vm.expectRevert(FomoGame.Unauthorized.selector);
+        vm.prank(player1);
+        game.setDev(player1);
+    }
+
+    function test_SetDev_RevertsWithZeroAddress() public {
+        vm.expectRevert(FomoGame.InvalidAddress.selector);
+        vm.prank(dev);
+        game.setDev(address(0));
+    }
+
+    function test_SetDev_EmitsEvent() public {
+        address newDev = makeAddr("newDev");
+
+        vm.expectEmit(true, true, false, false);
+        emit DevUpdated(dev, newDev);
+
+        vm.prank(dev);
+        game.setDev(newDev);
+    }
+
+    function test_SetDev_NewDevReceivesFees() public {
+        address newDev = makeAddr("newDev");
+
+        vm.prank(dev);
+        game.setDev(newDev);
+
+        // Play a round
+        uint256 cost = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost}(5);
+
+        vm.warp(game.endTime() + 1);
+
+        uint256 expectedFee = (game.pot() * 10) / 100;
+        uint256 newDevBalanceBefore = newDev.balance;
+
+        game.finalize();
+
+        assertEq(newDev.balance, newDevBalanceBefore + expectedFee);
+    }
+
+    // ============ H-3: Buy Deduplication Sanity Tests ============
+
+    function test_BuyDedup_SingleAndMultiProduceSameResult() public {
+        // Game A: buy 1 key via buy()
+        FomoGame gameA = new FomoGame(dev);
+        uint256 costA = gameA.getCurrentKeyPrice();
+        vm.prank(player1);
+        gameA.buy{value: costA}();
+
+        // Game B: buy 1 key via buy(1)
+        FomoGame gameB = new FomoGame(dev);
+        uint256 costB = gameB.calculateBuyCost(1);
+        vm.prank(player1);
+        gameB.buy{value: costB}(1);
+
+        // Both should have identical state
+        assertEq(gameA.pot(), gameB.pot());
+        assertEq(gameA.totalKeysThisRound(), gameB.totalKeysThisRound());
+        assertEq(gameA.lastBuyer(), gameB.lastBuyer());
+        assertEq(gameA.getPlayerKeys(player1), gameB.getPlayerKeys(player1));
+    }
+}
+
+/// @dev Helper contract that rejects ETH by default (for C-1 testing)
+contract RevertingReceiver {
+    FomoGame public game;
+    bool public acceptEth;
+
+    constructor(FomoGame _game) {
+        game = _game;
+    }
+
+    function setAcceptEth(bool _accept) external {
+        acceptEth = _accept;
+    }
+
+    function doBuy() external {
+        uint256 cost = game.getCurrentKeyPrice();
+        game.buy{value: cost}();
+    }
+
+    function doWithdrawPending() external {
+        game.withdrawPending();
+    }
+
+    receive() external payable {
+        if (!acceptEth) revert("no eth");
     }
 }

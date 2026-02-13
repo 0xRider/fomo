@@ -3,10 +3,10 @@ pragma solidity ^0.8.20;
 
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
-/// @title LastBuyerGame V3
+/// @title FomoGame
 /// @notice A Fomo-style last-buyer-wins game with bonding curve pricing and points-per-share dividends
 /// @dev Uses timestamp-based logic, no block number reliance. Gas-efficient dividend distribution.
-contract LastBuyerGame is ReentrancyGuard {
+contract FomoGame is ReentrancyGuard {
     // ============ Constants ============
 
     // Pricing
@@ -63,7 +63,7 @@ contract LastBuyerGame is ReentrancyGuard {
     uint256 public endTime;
     uint256 public pot;
     address public lastBuyer;
-    address public owner;
+    address public dev;
     bool public roundActive;
     uint256 public totalKeysThisRound;
 
@@ -80,14 +80,18 @@ contract LastBuyerGame is ReentrancyGuard {
     // Round history
     mapping(uint256 => RoundResult) public roundResults;
 
+    // Pull-pattern withdrawal credits (C-1 fix)
+    mapping(address => uint256) public pendingWithdrawals;
+
     // ============ Events ============
 
     event Buy(address indexed buyer, uint256 roundId, uint256 numKeys, uint256 cost, uint256 newEndTime);
     event RoundEnded(uint256 indexed roundId, address winner, uint256 payout, uint256 dividendPool);
     event RoundStarted(uint256 indexed roundId, uint256 endTime);
     event DividendsClaimed(address indexed player, uint256 indexed roundId, uint256 amount);
-    event EmergencyWithdraw(address indexed owner, uint256 amount);
     event TimerExtended(uint256 indexed roundId, uint256 newEndTime);
+    event PendingWithdrawalCredited(address indexed recipient, uint256 amount);
+    event DevUpdated(address indexed oldDev, address indexed newDev);
 
     // ============ Errors ============
 
@@ -96,17 +100,18 @@ contract LastBuyerGame is ReentrancyGuard {
     error IncorrectPayment();
     error RoundNotExpired();
     error TransferFailed();
-    error NotOwner();
     error InvalidKeyAmount();
     error InvalidRound();
     error NoDividends();
     error InvalidAddress();
+    error NoPendingWithdrawal();
+    error Unauthorized();
 
     // ============ Constructor ============
 
-    constructor(address _owner) {
-        if (_owner == address(0)) revert InvalidAddress();
-        owner = _owner;
+    constructor(address _dev) {
+        if (_dev == address(0)) revert InvalidAddress();
+        dev = _dev;
         roundId = 1;
         roundActive = false;
 
@@ -119,77 +124,12 @@ contract LastBuyerGame is ReentrancyGuard {
     /// @param numKeys Number of keys to purchase
     function buy(uint256 numKeys) external payable nonReentrant {
         if (numKeys == 0 || numKeys > MAX_KEYS_PER_BUY) revert InvalidKeyAmount();
-
-        // Start round if waiting for first buyer
-        if (!roundActive) {
-            _activateRound();
-        }
-
-        if (block.timestamp >= endTime) revert RoundExpired();
-
-        // Calculate cost via bonding curve
-        uint256 cost = calculateBuyCost(numKeys);
-        if (msg.value != cost) revert IncorrectPayment();
-
-        // Distribute 25% to existing key holders BEFORE adding buyer's keys
-        uint256 dividendAmount = 0;
-        if (totalKeysThisRound > 0) {
-            dividendAmount = (msg.value * BUY_DIVIDENDS_BPS) / 10000;
-            pointsPerKey += (dividendAmount * MAGNITUDE) / totalKeysThisRound;
-        }
-
-        // Remaining goes to pot
-        pot += (msg.value - dividendAmount);
-
-        // Update player keys with points correction
-        Player storage player = players[roundId][msg.sender];
-        player.keys += numKeys;
-        player.pointsCorrection -= int256(pointsPerKey * numKeys);
-
-        totalKeysThisRound += numKeys;
-        lastBuyer = msg.sender;
-
-        // Extend timer
-        uint256 newEndTime = _extendTimer();
-
-        emit Buy(msg.sender, roundId, numKeys, cost, newEndTime);
+        _buy(numKeys, calculateBuyCost(numKeys));
     }
 
     /// @notice Buy a single key (backward-compatible)
     function buy() external payable nonReentrant {
-        // Start round if waiting for first buyer
-        if (!roundActive) {
-            _activateRound();
-        }
-
-        if (block.timestamp >= endTime) revert RoundExpired();
-
-        // Calculate cost for single key
-        uint256 cost = getCurrentKeyPrice();
-        if (msg.value != cost) revert IncorrectPayment();
-
-        // Distribute 25% to existing key holders BEFORE adding buyer's keys
-        uint256 dividendAmount = 0;
-        if (totalKeysThisRound > 0) {
-            dividendAmount = (msg.value * BUY_DIVIDENDS_BPS) / 10000;
-            pointsPerKey += (dividendAmount * MAGNITUDE) / totalKeysThisRound;
-        }
-
-        // Remaining goes to pot
-        pot += (msg.value - dividendAmount);
-
-        // Update player keys with points correction
-        Player storage player = players[roundId][msg.sender];
-        player.keys += 1;
-        player.pointsCorrection -= int256(pointsPerKey * 1);
-
-        totalKeysThisRound += 1;
-        lastBuyer = msg.sender;
-
-        // Extend timer
-        uint256 newEndTime = _extendTimer();
-
-        emit Buy(msg.sender, roundId, 1, cost, newEndTime);
+        _buy(1, getCurrentKeyPrice());
     }
 
     /// @notice Finalize the round and distribute prizes
@@ -216,7 +156,11 @@ contract LastBuyerGame is ReentrancyGuard {
 
         // Distribute end-of-round dividends via points-per-share
         if (totalKeysThisRound > 0) {
-            pointsPerKey += (dividendsPayout * MAGNITUDE) / totalKeysThisRound;
+            uint256 ppkIncrease = (dividendsPayout * MAGNITUDE) / totalKeysThisRound;
+            pointsPerKey += ppkIncrease;
+            // Track remainder from integer division (C-2 fix)
+            uint256 actualDistributed = (ppkIncrease * totalKeysThisRound) / MAGNITUDE;
+            dividendRemainder += dividendsPayout - actualDistributed;
         }
 
         // Snapshot pointsPerKey for this round
@@ -237,16 +181,22 @@ contract LastBuyerGame is ReentrancyGuard {
         lastBuyer = address(0);
         roundActive = false;
 
-        // Transfer winnings using call
+        // Transfer winnings — credit to pendingWithdrawals on failure (C-1 fix)
         if (winnerPayout > 0 && winner != address(0)) {
             (bool winnerSuccess, ) = winner.call{value: winnerPayout}("");
-            if (!winnerSuccess) revert TransferFailed();
+            if (!winnerSuccess) {
+                pendingWithdrawals[winner] += winnerPayout;
+                emit PendingWithdrawalCredited(winner, winnerPayout);
+            }
         }
 
-        // Transfer protocol fee
+        // Transfer protocol fee — credit to pendingWithdrawals on failure (C-1/H-2 fix)
         if (protocolFee > 0) {
-            (bool ownerSuccess, ) = owner.call{value: protocolFee}("");
-            if (!ownerSuccess) revert TransferFailed();
+            (bool devSuccess, ) = dev.call{value: protocolFee}("");
+            if (!devSuccess) {
+                pendingWithdrawals[dev] += protocolFee;
+                emit PendingWithdrawalCredited(dev, protocolFee);
+            }
         }
 
         emit RoundEnded(currentRoundId, winner, winnerPayout, dividendsPayout);
@@ -289,30 +239,25 @@ contract LastBuyerGame is ReentrancyGuard {
         if (!success) revert TransferFailed();
     }
 
-    /// @notice Emergency withdraw all funds (owner only)
-    /// @dev Use only in case of critical bug - resets round state
-    function emergencyWithdraw() external nonReentrant {
-        if (msg.sender != owner) revert NotOwner();
+    /// @notice Withdraw ETH credited from failed transfers during finalize (C-1 fix)
+    function withdrawPending() external nonReentrant {
+        uint256 amount = pendingWithdrawals[msg.sender];
+        if (amount == 0) revert NoPendingWithdrawal();
 
-        uint256 balance = address(this).balance;
+        pendingWithdrawals[msg.sender] = 0;
 
-        // Reset state
-        pot = 0;
-        lastBuyer = address(0);
-        roundActive = false;
-        totalKeysThisRound = 0;
-        pointsPerKey = 0;
+        (bool success, ) = msg.sender.call{value: amount}("");
+        if (!success) revert TransferFailed();
+    }
 
-        // Transfer all funds to owner
-        if (balance > 0) {
-            (bool success, ) = owner.call{value: balance}("");
-            if (!success) revert TransferFailed();
-        }
-
-        emit EmergencyWithdraw(owner, balance);
-
-        // Start fresh round
-        _startNewRound();
+    /// @notice Update the dev/protocol fee recipient (H-2 fix)
+    /// @param newDev New dev address
+    function setDev(address newDev) external {
+        if (msg.sender != dev) revert Unauthorized();
+        if (newDev == address(0)) revert InvalidAddress();
+        address oldDev = dev;
+        dev = newDev;
+        emit DevUpdated(oldDev, newDev);
     }
 
     // ============ View Functions ============
@@ -488,6 +433,45 @@ contract LastBuyerGame is ReentrancyGuard {
 
     // ============ Internal Functions ============
 
+    /// @dev Shared buy logic (H-3 fix — deduplicated from two buy() overloads)
+    function _buy(uint256 numKeys, uint256 cost) internal {
+        // Start round if waiting for first buyer
+        if (!roundActive) {
+            _activateRound();
+        }
+
+        if (block.timestamp >= endTime) revert RoundExpired();
+
+        if (msg.value != cost) revert IncorrectPayment();
+
+        // Distribute 25% to existing key holders BEFORE adding buyer's keys
+        uint256 dividendAmount = 0;
+        if (totalKeysThisRound > 0) {
+            dividendAmount = (msg.value * BUY_DIVIDENDS_BPS) / 10000;
+            uint256 ppkIncrease = (dividendAmount * MAGNITUDE) / totalKeysThisRound;
+            pointsPerKey += ppkIncrease;
+            // Track remainder from integer division (C-2 fix)
+            uint256 actualDistributed = (ppkIncrease * totalKeysThisRound) / MAGNITUDE;
+            dividendRemainder += dividendAmount - actualDistributed;
+        }
+
+        // Remaining goes to pot
+        pot += (msg.value - dividendAmount);
+
+        // Update player keys with points correction
+        Player storage player = players[roundId][msg.sender];
+        player.keys += numKeys;
+        player.pointsCorrection -= int256(pointsPerKey * numKeys);
+
+        totalKeysThisRound += numKeys;
+        lastBuyer = msg.sender;
+
+        // Extend timer
+        uint256 newEndTime = _extendTimer();
+
+        emit Buy(msg.sender, roundId, numKeys, cost, newEndTime);
+    }
+
     /// @dev Calculate dividends owed to a player for a specific round
     function _dividendsOf(uint256 _roundId, address addr) internal view returns (uint256) {
         Player storage p = players[_roundId][addr];
@@ -532,6 +516,12 @@ contract LastBuyerGame is ReentrancyGuard {
 
     /// @dev Prepare for next round (waiting state)
     function _startNewRound() internal {
+        // Roll dividend dust into next round's pot (C-2 fix)
+        if (dividendRemainder > 0) {
+            pot += dividendRemainder;
+            dividendRemainder = 0;
+        }
+
         roundId++;
         roundActive = false;
         totalKeysThisRound = 0;
