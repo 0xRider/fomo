@@ -15,7 +15,8 @@ contract FomoGame is ReentrancyGuard {
     uint256 public constant MAX_KEYS_PER_BUY = 1000;
 
     // Timer
-    uint256 public constant TIME_EXTENSION = 20 minutes;
+    uint256 public constant ANTI_SNIPE_THRESHOLD = 5 minutes;
+    uint256 public constant ANTI_SNIPE_EXTENSION = 5 minutes;
     uint256 public constant MAX_TIME_REMAINING = 1 hours;
 
     // Payouts (end of round)
@@ -85,7 +86,7 @@ contract FomoGame is ReentrancyGuard {
 
     // ============ Events ============
 
-    event Buy(address indexed buyer, uint256 roundId, uint256 numKeys, uint256 cost, uint256 newEndTime);
+    event Buy(address indexed buyer, uint256 indexed roundId, uint256 numKeys, uint256 cost, uint256 newEndTime);
     event RoundEnded(uint256 indexed roundId, address winner, uint256 payout, uint256 dividendPool);
     event RoundStarted(uint256 indexed roundId, uint256 endTime);
     event DividendsClaimed(address indexed player, uint256 indexed roundId, uint256 amount);
@@ -111,11 +112,17 @@ contract FomoGame is ReentrancyGuard {
 
     constructor(address _dev) {
         if (_dev == address(0)) revert InvalidAddress();
+        assert(WINNER_BPS + DIVIDENDS_BPS + PROTOCOL_FEE_BPS + SEED_BPS == 10000);
         dev = _dev;
         roundId = 1;
         roundActive = false;
+    }
 
-        emit RoundStarted(roundId, 0);
+    // ============ Receive ============
+
+    /// @notice Accept force-sent or direct ETH into the pot (M-4 fix)
+    receive() external payable {
+        pot += msg.value;
     }
 
     // ============ External Functions ============
@@ -496,19 +503,15 @@ contract FomoGame is ReentrancyGuard {
         emit RoundStarted(roundId, endTime);
     }
 
-    /// @dev Extend the timer with flat extension (no grace period)
-    /// @return newEndTime The new end time
+    /// @dev Anti-snipe: extend timer only when remaining time < threshold
+    /// @return newEndTime The (possibly updated) end time
     function _extendTimer() internal returns (uint256 newEndTime) {
-        newEndTime = block.timestamp + TIME_EXTENSION;
-
-        // Cap at max
-        if (newEndTime > block.timestamp + MAX_TIME_REMAINING) {
-            newEndTime = block.timestamp + MAX_TIME_REMAINING;
-        }
-
-        if (newEndTime > endTime) {
-            endTime = newEndTime;
-            emit TimerExtended(roundId, newEndTime);
+        if (endTime - block.timestamp < ANTI_SNIPE_THRESHOLD) {
+            newEndTime = block.timestamp + ANTI_SNIPE_EXTENSION;
+            if (newEndTime > endTime) {
+                endTime = newEndTime;
+                emit TimerExtended(roundId, newEndTime);
+            }
         }
 
         return endTime;

@@ -13,12 +13,13 @@ contract FomoGameTest is Test {
 
     uint256 constant BASE_PRICE = 0.0005 ether;
     uint256 constant PRICE_INCREMENT = 0.00005 ether;
-    uint256 constant TIME_EXTENSION = 20 minutes;
+    uint256 constant ANTI_SNIPE_THRESHOLD = 5 minutes;
+    uint256 constant ANTI_SNIPE_EXTENSION = 5 minutes;
     uint256 constant MAX_TIME = 1 hours;
     uint256 constant MAX_KEYS_PER_BUY = 1000;
     uint256 constant BUY_DIVIDENDS_BPS = 2500; // 25%
 
-    event Buy(address indexed buyer, uint256 roundId, uint256 numKeys, uint256 cost, uint256 newEndTime);
+    event Buy(address indexed buyer, uint256 indexed roundId, uint256 numKeys, uint256 cost, uint256 newEndTime);
     event RoundEnded(uint256 indexed roundId, address winner, uint256 payout, uint256 dividendPool);
     event RoundStarted(uint256 indexed roundId, uint256 endTime);
     event DividendsClaimed(address indexed player, uint256 indexed roundId, uint256 amount);
@@ -233,16 +234,35 @@ contract FomoGameTest is Test {
         game.buy{value: nextCost}();
     }
 
-    // ============ Timer Extension Tests (V3 - Flat Extension) ============
+    // ============ Timer Extension Tests (Anti-Snipe) ============
 
-    function test_TimerExtension_Flat() public {
+    function test_TimerExtension_OnlyWhenBelowThreshold() public {
         // First buy activates round (endTime = now + 1 hour)
         uint256 cost1 = game.getCurrentKeyPrice();
         vm.prank(player1);
         game.buy{value: cost1}();
 
-        // Warp to 45 minutes in, so only 15 min left (less than TIME_EXTENSION of 20 min)
-        vm.warp(block.timestamp + 45 minutes);
+        uint256 initialEndTime = game.endTime();
+
+        // Warp to 50 minutes in — 10 min left, still above 5 min threshold
+        vm.warp(block.timestamp + 50 minutes);
+
+        uint256 cost2 = game.getCurrentKeyPrice();
+        vm.prank(player1);
+        game.buy{value: cost2}();
+
+        // No extension — remaining (10 min) >= ANTI_SNIPE_THRESHOLD (5 min)
+        assertEq(game.endTime(), initialEndTime);
+    }
+
+    function test_TimerExtension_ExtendsWhenBelowThreshold() public {
+        // First buy activates round (endTime = now + 1 hour)
+        uint256 cost1 = game.getCurrentKeyPrice();
+        vm.prank(player1);
+        game.buy{value: cost1}();
+
+        // Warp to 57 minutes in — only 3 min left, below 5 min threshold
+        vm.warp(block.timestamp + 57 minutes);
 
         uint256 buyTime = block.timestamp;
         uint256 cost2 = game.getCurrentKeyPrice();
@@ -250,8 +270,8 @@ contract FomoGameTest is Test {
         vm.prank(player1);
         game.buy{value: cost2}();
 
-        // V3: flat extension of TIME_EXTENSION from now (since 20 min > 15 min remaining)
-        uint256 expectedEndTime = buyTime + TIME_EXTENSION;
+        // Extension: endTime = now + ANTI_SNIPE_EXTENSION (5 min)
+        uint256 expectedEndTime = buyTime + ANTI_SNIPE_EXTENSION;
         assertEq(game.endTime(), expectedEndTime);
     }
 
@@ -271,11 +291,11 @@ contract FomoGameTest is Test {
         vm.prank(player1);
         game.buy{value: cost1}();
 
-        // Warp so extension actually happens
-        vm.warp(block.timestamp + 50 minutes);
+        // Warp so remaining < threshold (< 5 min)
+        vm.warp(block.timestamp + 56 minutes);
 
         uint256 buyTime = block.timestamp;
-        uint256 expectedEndTime = buyTime + TIME_EXTENSION;
+        uint256 expectedEndTime = buyTime + ANTI_SNIPE_EXTENSION;
         uint256 cost2 = game.getCurrentKeyPrice();
 
         vm.expectEmit(true, false, false, true);
@@ -293,13 +313,12 @@ contract FomoGameTest is Test {
 
         uint256 initialEndTime = game.endTime();
 
-        // Buy again immediately - extension would be 20 min from now
-        // but that's less than current endTime, so no change
+        // Buy again immediately — 60 min remaining, well above threshold
         uint256 cost2 = game.getCurrentKeyPrice();
         vm.prank(player1);
         game.buy{value: cost2}();
 
-        // EndTime should stay the same since TIME_EXTENSION < MAX_TIME
+        // EndTime should stay the same
         assertEq(game.endTime(), initialEndTime);
     }
 
@@ -1430,6 +1449,63 @@ contract FomoGameTest is Test {
         assertEq(gameA.totalKeysThisRound(), gameB.totalKeysThisRound());
         assertEq(gameA.lastBuyer(), gameB.lastBuyer());
         assertEq(gameA.getPlayerKeys(player1), gameB.getPlayerKeys(player1));
+    }
+
+    // ============ M-4: receive() — Accept Force-Sent ETH Tests ============
+
+    function test_Receive_AcceptsETHDuringActiveRound() public {
+        // Activate round first
+        uint256 cost = game.getCurrentKeyPrice();
+        vm.prank(player1);
+        game.buy{value: cost}();
+
+        uint256 potBefore = game.pot();
+
+        // Send plain ETH to the contract
+        vm.prank(player2);
+        (bool success, ) = address(game).call{value: 1 ether}("");
+        assertTrue(success);
+
+        assertEq(game.pot(), potBefore + 1 ether);
+    }
+
+    function test_Receive_AcceptsETHBetweenRounds() public {
+        // Complete a round
+        uint256 cost = game.calculateBuyCost(5);
+        vm.prank(player1);
+        game.buy{value: cost}(5);
+        vm.warp(game.endTime() + 1);
+        game.finalize();
+
+        assertFalse(game.roundActive());
+        uint256 potAfterFinalize = game.pot();
+
+        // Send ETH between rounds — seeds next round's pot
+        vm.prank(player2);
+        (bool success, ) = address(game).call{value: 2 ether}("");
+        assertTrue(success);
+
+        assertEq(game.pot(), potAfterFinalize + 2 ether);
+
+        // Next round picks up the seeded pot
+        uint256 cost2 = game.getCurrentKeyPrice();
+        vm.prank(player1);
+        game.buy{value: cost2}();
+
+        // Pot should include seed + new buy
+        assertEq(game.pot(), potAfterFinalize + 2 ether + cost2);
+    }
+
+    function test_Receive_AcceptsETHBeforeFirstRound() public {
+        assertFalse(game.roundActive());
+        assertEq(game.pot(), 0);
+
+        // Send ETH before any round starts
+        vm.prank(player1);
+        (bool success, ) = address(game).call{value: 0.5 ether}("");
+        assertTrue(success);
+
+        assertEq(game.pot(), 0.5 ether);
     }
 }
 
