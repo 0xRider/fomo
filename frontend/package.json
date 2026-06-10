@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
     "lint": "eslint .",
     "preview": "vite preview",
-    "deploy:staging": "npm run build && wrangler pages deploy dist --project-name fomo-frontend-staging",
-    "deploy:production": "npm run build && wrangler pages deploy dist --project-name fomo-frontend"
+    "deploy:staging": "pnpm build && wrangler pages deploy dist --project-name fomo-frontend-staging",
+    "deploy:production": "pnpm build && wrangler pages deploy dist --project-name fomo-frontend"
   },
   "dependencies": {
     "@farcaster/miniapp-sdk": "^0.2.1",

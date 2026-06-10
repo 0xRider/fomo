@@ -1,27 +1,32 @@
-import { useAccount, useChainId, useSwitchChain } from 'wagmi'
+import { useAccount, useSwitchChain } from 'wagmi'
 import { useFinalize } from '../hooks/useGameActions'
+import { useTxToasts } from '../hooks/useTxToasts'
 import { CheckIcon } from './Icons'
+import { EXPECTED_CHAIN_ID } from '../contracts/LastBuyerGame'
+import { getChainMeta } from '../wagmi'
 
 interface FinalizeButtonProps {
   isExpired: boolean
   disabled?: boolean
 }
 
-// Localhost Anvil chain
-const EXPECTED_CHAIN_ID = 31337
-
 export function FinalizeButton({ isExpired, disabled }: FinalizeButtonProps) {
-  const { isConnected } = useAccount()
-  const chainId = useChainId()
+  // See BuyButton — wallet's actual chain, not the wagmi-configured one.
+  const { isConnected, chainId: walletChainId } = useAccount()
   const { switchChain } = useSwitchChain()
-  const { finalize, isPending, isConfirming } = useFinalize()
+  const { finalize, isPending, isConfirming, isSuccess, error, hash } = useFinalize()
 
-  const isWrongNetwork = chainId !== EXPECTED_CHAIN_ID
+  useTxToasts(
+    { hash, isPending, isConfirming, isSuccess, error: error as Error | null | undefined },
+    { pendingTitle: 'Finalizing round', successTitle: 'Round finalized!', successMessage: 'Prize distributed to last buyer.' }
+  )
+
+  const isWrongNetwork = isConnected && walletChainId !== EXPECTED_CHAIN_ID
   const isLoading = isPending || isConfirming
 
   const handleClick = () => {
     if (isWrongNetwork) {
-      switchChain({ chainId: EXPECTED_CHAIN_ID })
+      switchChain({ chainId: EXPECTED_CHAIN_ID as 31337 | 84532 | 8453 })
       return
     }
 
@@ -32,7 +37,7 @@ export function FinalizeButton({ isExpired, disabled }: FinalizeButtonProps) {
 
   const getButtonText = () => {
     if (!isConnected) return 'Connect Wallet'
-    if (isWrongNetwork) return 'Switch Network'
+    if (isWrongNetwork) return `Switch to ${getChainMeta(EXPECTED_CHAIN_ID).name}`
     if (isPending) return 'Confirm in Wallet...'
     if (isConfirming) return 'Finalizing...'
     return 'Finalize Round'

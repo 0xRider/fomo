@@ -1,13 +1,17 @@
-import { useAccount, useChainId, useSwitchChain } from 'wagmi'
+import { useAccount, useSwitchChain } from 'wagmi'
 import { useBuyKey, useBuyQuote, usePlayerKeys } from '../hooks/useGameActions'
+import { useTxToasts } from '../hooks/useTxToasts'
 import { useState, useEffect } from 'react'
 import { formatEther } from 'viem'
 import { KeyIcon, TimerIcon, FlameIcon } from './Icons'
+import { EXPECTED_CHAIN_ID } from '../contracts/LastBuyerGame'
+import { getChainMeta } from '../wagmi'
 
 const LOADING_MESSAGES = [
   'Securing your position...',
   'Fueling the pot...',
   'Keys are hot!',
+  'Stoking the FOMO...',
 ]
 
 interface BuyButtonProps {
@@ -18,15 +22,21 @@ interface BuyButtonProps {
   totalKeys?: bigint
 }
 
-// Localhost Anvil chain
-const EXPECTED_CHAIN_ID = 31337
-
 export function BuyButton({ isExpired, timeRemaining, disabled, currentKeyPrice, totalKeys: _totalKeys }: BuyButtonProps) {
-  const { address, isConnected } = useAccount()
-  const chainId = useChainId()
+  // NOTE: use account.chainId (the wallet's actual chain) rather than
+  // useChainId(), which only reflects wallet chains that are in wagmi's
+  // configured chains list. With chains scoped to the deployment target, a
+  // wallet on Ethereum mainnet would otherwise read as the default chain and
+  // wrong-network detection would never trigger.
+  const { address, isConnected, chainId: walletChainId } = useAccount()
   const { switchChain } = useSwitchChain()
-  const { buy, isPending, isConfirming, isSuccess, reset } = useBuyKey()
+  const { buy, isPending, isConfirming, isSuccess, hash, error, reset } = useBuyKey()
   const { playerKeys } = usePlayerKeys(address)
+
+  useTxToasts(
+    { hash, isPending, isConfirming, isSuccess, error },
+    { pendingTitle: 'Buying keys', successTitle: 'Keys purchased!', successMessage: 'You are now the leader.' }
+  )
 
   const [numKeys, setNumKeys] = useState(1)
   const [clickCooldown, setClickCooldown] = useState(false)
@@ -62,13 +72,13 @@ export function BuyButton({ isExpired, timeRemaining, disabled, currentKeyPrice,
     }
   }, [clickCooldown])
 
-  const isWrongNetwork = chainId !== EXPECTED_CHAIN_ID
+  const isWrongNetwork = isConnected && walletChainId !== EXPECTED_CHAIN_ID
   const showWarning = timeRemaining > 0 && timeRemaining <= 60 // 1 minute warning
   const isLoading = isPending || isConfirming
 
   const handleClick = () => {
     if (isWrongNetwork) {
-      switchChain({ chainId: EXPECTED_CHAIN_ID })
+      switchChain({ chainId: EXPECTED_CHAIN_ID as 31337 | 84532 | 8453 })
       return
     }
 
@@ -86,7 +96,7 @@ export function BuyButton({ isExpired, timeRemaining, disabled, currentKeyPrice,
 
   const getButtonText = () => {
     if (!isConnected) return 'Connect Wallet'
-    if (isWrongNetwork) return 'Switch to Localhost'
+    if (isWrongNetwork) return `Switch to ${getChainMeta(EXPECTED_CHAIN_ID).name}`
     if (isExpired) return 'Round Expired'
     if (isPending) return 'Confirm in Wallet...'
     if (isConfirming) return LOADING_MESSAGES[loadingMessageIndex]

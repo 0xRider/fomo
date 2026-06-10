@@ -1,0 +1,48 @@
+name = "fomo-indexer"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Base Sepolia (default / staging)
+[vars]
+CHAIN_ID = "84532"
+RPC_URL = "https://sepolia.base.org"
+CONTRACT_ADDRESS = "0x4b828b16d8f341e860d0180956ba48cc959c47f3"
+# Block the contract was deployed at — index forward from here.
+START_BLOCK = "42632839"
+# Max blocks per eth_getLogs call. Public RPCs commonly cap at 10k.
+LOGS_CHUNK_SIZE = "9000"
+# Comma-separated list of allowed CORS origins; set to "*" to allow all.
+ALLOWED_ORIGINS = "*"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fomo-indexer"
+# database_id filled in after `wrangler d1 create fomo-indexer`
+database_id = "REPLACE_WITH_D1_ID"
+
+[triggers]
+crons = ["* * * * *"]
+
+# ---------------------------------------------------------------------------
+# Production (Base mainnet). Override CONTRACT_ADDRESS / START_BLOCK / RPC_URL
+# (and the database_id) when you deploy with --env production.
+# ---------------------------------------------------------------------------
+[env.production]
+name = "fomo-indexer-prod"
+
+[env.production.vars]
+CHAIN_ID = "8453"
+RPC_URL = "https://mainnet.base.org"
+CONTRACT_ADDRESS = "0x0000000000000000000000000000000000000000"
+START_BLOCK = "0"
+LOGS_CHUNK_SIZE = "9000"
+ALLOWED_ORIGINS = "*"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "fomo-indexer-prod"
+database_id = "REPLACE_WITH_PROD_D1_ID"
+
+[env.production.triggers]
+crons = ["* * * * *"]

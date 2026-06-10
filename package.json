@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "description": "Last Buyer Wins - A Fomo-style game on Base L2",
   "scripts": {
-    "dev": "cd frontend && npm run dev",
+    "dev": "cd frontend && pnpm dev",
     "dev:contract": "./contracts/dev-deploy.sh",
-    "build": "cd frontend && npm run build",
+    "build": "cd frontend && pnpm build",
     "test": "cd contracts && forge test",
     "test:verbose": "cd contracts && forge test -vvv"
   },

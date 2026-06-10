@@ -16,36 +16,31 @@ contract SimulateGameScript is Script {
 
     function run() public {
         address gameAddress = vm.envAddress("GAME_ADDRESS");
-        LastBuyerGame game = LastBuyerGame(gameAddress);
-
-        uint256 keyPrice = game.BASE_PRICE();
+        FomoGame game = FomoGame(payable(gameAddress));
 
         console.log("=== Simulating Game Activity ===");
         console.log("Game address:", gameAddress);
         console.log("Current round:", game.roundId());
         console.log("Current pot:", game.pot());
 
-        // Player 1 buys
+        // Player 1 buys (bonding curve: price increases each buy)
         vm.startBroadcast(PLAYER1_KEY);
-        game.buy{value: keyPrice}();
+        game.buy{value: game.getCurrentKeyPrice()}();
         vm.stopBroadcast();
         console.log("Player 1 bought a key");
 
-        // Player 2 buys
         vm.startBroadcast(PLAYER2_KEY);
-        game.buy{value: keyPrice}();
+        game.buy{value: game.getCurrentKeyPrice()}();
         vm.stopBroadcast();
         console.log("Player 2 bought a key");
 
-        // Player 3 buys
         vm.startBroadcast(PLAYER3_KEY);
-        game.buy{value: keyPrice}();
+        game.buy{value: game.getCurrentKeyPrice()}();
         vm.stopBroadcast();
         console.log("Player 3 bought a key");
 
-        // Player 1 buys again
         vm.startBroadcast(PLAYER1_KEY);
-        game.buy{value: keyPrice}();
+        game.buy{value: game.getCurrentKeyPrice()}();
         vm.stopBroadcast();
         console.log("Player 1 bought another key");
 

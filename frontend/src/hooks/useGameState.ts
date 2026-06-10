@@ -1,17 +1,18 @@
 import { useReadContract, useBlockNumber } from 'wagmi'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { LAST_BUYER_GAME_ABI, CONTRACT_ADDRESS } from '../contracts/LastBuyerGame'
+import { LAST_BUYER_GAME_ABI, CONTRACT_ADDRESS, EXPECTED_CHAIN_ID } from '../contracts/LastBuyerGame'
 
 export function useGameState() {
   const queryClient = useQueryClient()
 
-  const { data: blockNumber } = useBlockNumber({ watch: true })
+  const { data: blockNumber } = useBlockNumber({ watch: true, chainId: EXPECTED_CHAIN_ID as 31337 | 84532 | 8453 })
 
   const { data, isLoading, error, queryKey } = useReadContract({
     address: CONTRACT_ADDRESS,
     abi: LAST_BUYER_GAME_ABI,
     functionName: 'getGameState',
+    chainId: EXPECTED_CHAIN_ID as 31337 | 84532 | 8453,
   })
 
   // Refetch on new blocks

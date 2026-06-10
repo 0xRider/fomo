@@ -1,8 +1,10 @@
 import { useCallback, useRef, useEffect } from 'react'
+import { isMutedNow } from './useSoundPref'
 
 // Generate simple beep sounds using Web Audio API
 function createBeepSound(frequency: number, duration: number, volume: number = 0.3): () => void {
   return () => {
+    if (isMutedNow()) return
     try {
       const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)()
       const oscillator = audioContext.createOscillator()

@@ -3,8 +3,10 @@ import type { RoundEndedEvent } from '../hooks/useRecentBuys'
 import { formatPayoutDisplay } from '../hooks/useRecentBuys'
 import { useGameSounds } from '../hooks/useSound'
 import { useMiniAppContext } from '../providers/MiniAppProvider'
+import { useToasts } from '../hooks/useToasts'
 import { useEffect } from 'react'
 import { TrophyIcon, XIcon, FarcasterIcon, CopyIcon, SparklesIcon } from './Icons'
+import { Confetti } from './Confetti'
 
 interface WinnerModalProps {
   roundEnded: RoundEndedEvent | null
@@ -15,6 +17,7 @@ export function WinnerModal({ roundEnded, onClose }: WinnerModalProps) {
   const { address } = useAccount()
   const { playWinSound } = useGameSounds()
   const { isInMiniApp, composeCast, openUrl } = useMiniAppContext()
+  const { push: pushToast } = useToasts()
 
   const isCurrentUserWinner = address && roundEnded?.winner.toLowerCase() === address.toLowerCase()
 
@@ -62,14 +65,15 @@ export function WinnerModal({ roundEnded, onClose }: WinnerModalProps) {
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href)
-      alert('Link copied!')
+      pushToast({ kind: 'success', title: 'Link copied', durationMs: 2500 })
     } catch (e) {
-      // Fallback
+      pushToast({ kind: 'error', title: 'Copy failed', message: 'Your browser blocked clipboard access.' })
     }
   }
 
   return (
     <div className="modal-overlay" onClick={onClose}>
+      {isCurrentUserWinner && <Confetti active={true} particleCount={180} durationMs={3200} />}
       <div className={`modal ${isCurrentUserWinner ? 'winner-you' : ''}`} onClick={(e) => e.stopPropagation()}>
         {isCurrentUserWinner && (
           <>

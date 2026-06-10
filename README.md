@@ -38,6 +38,7 @@ fomo/
 ### Prerequisites
 
 - Node.js 18+
+- [pnpm](https://pnpm.io/installation)
 - [Foundry](https://book.getfoundry.sh/getting-started/installation)
 - A wallet with Base Sepolia ETH
 
@@ -46,7 +47,7 @@ fomo/
 ```bash
 # Install frontend dependencies
 cd frontend
-npm install
+pnpm install
 
 # Foundry dependencies are already included
 ```
@@ -81,7 +82,7 @@ cp .env.example .env
 
 ```bash
 cd frontend
-npm run dev
+pnpm dev
 ```
 
 Open http://localhost:5173 in your browser.
@@ -109,13 +110,13 @@ forge test -vvv
 cd frontend
 
 # Development server
-npm run dev
+pnpm dev
 
 # Build for production
-npm run build
+pnpm build
 
 # Type checking
-npm run tsc
+pnpm typecheck
 ```
 
 ## Contract API

@@ -64,7 +64,7 @@ export function Timer({ endTime, roundActive, onExpired }: TimerProps) {
     return (
       <div className="timer waiting">
         <span className="timer-value">1:00:00</span>
-        <span className="timer-waiting">WAITING FOR FIRST PLAYER</span>
+        <span className="timer-waiting">Awaiting first buy · timer starts on click</span>
       </div>
     )
   }

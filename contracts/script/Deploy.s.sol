@@ -23,7 +23,8 @@ contract DeployScript is Script {
         console.log("Owner:", owner);
         console.log("Base Price:", game.BASE_PRICE());
         console.log("Price Increment:", game.PRICE_INCREMENT());
-        console.log("Time Extension:", game.TIME_EXTENSION());
+        console.log("Anti-snipe Extension:", game.ANTI_SNIPE_EXTENSION());
+        console.log("Anti-snipe Threshold:", game.ANTI_SNIPE_THRESHOLD());
         console.log("Max Time:", game.MAX_TIME_REMAINING());
         console.log("Winner %:", game.WINNER_BPS() / 100, "%");
         console.log("Dividends %:", game.DIVIDENDS_BPS() / 100, "%");

@@ -69,4 +69,4 @@ else
 fi
 
 echo ""
-echo "Ready! Run 'npm run dev' to start the frontend"
+echo "Ready! Run 'pnpm dev' to start the frontend"
